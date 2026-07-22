@@ -1,0 +1,393 @@
+import { Question, Answers, ChoiceOption } from '@/types'
+
+export const TOTAL_STEPS = 6
+export const FIRST_QUESTION_ID = 'q1_topic'
+
+function short(text: string | undefined, max = 60): string {
+  if (!text) return ''
+  return text.length > max ? text.substring(0, max) + '…' : text
+}
+
+export const QUESTIONS: Question[] = [
+
+  // ─── Step 1: Research Question ───────────────────────────────────────────────
+  {
+    id: 'q1_topic',
+    step: 1,
+    stepTitle: 'Research Question',
+    coaching: "Start with what you want to learn — not the solution you already have in mind. Be as specific or vague as you want; we'll sharpen it together.",
+    question: 'What are you trying to learn?',
+    placeholder: 'e.g. "We want to understand why Wellpass members stop using the workout tracker after the first week." or "Need to know which filters gym-finders actually use."',
+    type: 'text',
+    next: 'q1_role',
+    minLength: 20,
+    isKeyQuestion: true,
+  },
+
+  {
+    id: 'q1_role',
+    step: 1,
+    stepTitle: 'Research Question',
+    coaching: "This calibrates the coaching throughout the form. Different roles have different blind spots when it comes to research.",
+    question: 'What is your role?',
+    type: 'choice',
+    next: 'q1_decision',
+    options: [
+      {
+        label: 'Product Manager',
+        value: 'pm',
+        next: 'q1_decision',
+        note: "I'll flag PM-specific pitfalls — like framing research as 'test if users like X' (confirmation bias) or confusing stakeholder feedback with user research.",
+      },
+      {
+        label: 'Designer',
+        value: 'designer',
+        next: 'q1_decision',
+        note: "I'll flag designer-specific pitfalls — like validating a design concept before the underlying problem is understood.",
+      },
+      {
+        label: 'Other / Mixed',
+        value: 'other',
+        next: 'q1_decision',
+      },
+    ],
+  },
+
+  {
+    id: 'q1_decision',
+    step: 1,
+    stepTitle: 'Research Question',
+    coaching: (answers: Answers) => {
+      const role = answers['q1_role'] ?? ''
+      const topic = answers['q1_topic']
+      const topicShort = short(topic)
+      if (role === 'Product Manager') {
+        return `PM guardrail: don't frame this as "test if users like X" — that's confirmation bias. Instead: what go/no-go or feature direction decision will the findings unlock? For "${topicShort}", what specifically changes in your roadmap based on what you learn?`
+      }
+      if (role === 'Designer') {
+        return `Designer guardrail: "validate my design" is not a research goal. The question is what specific design decision the research informs — and whether you're testing understanding vs. testing preference.`
+      }
+      return `Research without a concrete decision attached is hard to prioritize and often goes unused. What specifically changes in the product or roadmap based on what you learn?`
+    },
+    question: 'What will change if you learn this?',
+    type: 'choice',
+    next: 'q1_product',
+    isKeyQuestion: true,
+    options: [
+      {
+        label: 'Go / no-go on a feature or product bet',
+        value: 'go_nogo',
+        next: 'q1_product',
+        note: 'High stakes — the research outcome directly decides whether to build or not.',
+      },
+      {
+        label: 'Feature direction — which approach, design, or scope',
+        value: 'direction',
+        next: 'q1_product',
+        note: 'The feature is happening; research shapes how.',
+      },
+      {
+        label: 'Prioritization — helps rank competing ideas or backlog items',
+        value: 'prioritization',
+        next: 'q1_product',
+      },
+      {
+        label: 'General learning — no specific decision yet',
+        value: 'learning',
+        next: 'q1_product',
+        note: '⚠ This often leads to research that sits unused. Can you tie it to a concrete decision?',
+      },
+    ],
+  },
+
+  {
+    id: 'q1_product',
+    step: 1,
+    stepTitle: 'Research Question',
+    coaching: (answers: Answers) => {
+      const decision = answers['q1_decision'] ?? ''
+      return decision.toLowerCase().includes('general learning')
+        ? `Worth double-checking: is there a specific decision in this product area that the research could connect to, even informally?`
+        : `Which product area is this for? This helps the UXR team route the request and search for related prior studies.`
+    },
+    question: 'Which product or feature area?',
+    type: 'choice',
+    next: 'q2_sources',
+    options: [
+      { label: 'Wellpass — member-facing app & marketplace', value: 'wellpass', next: 'q2_sources' },
+      { label: 'Genius Core — gym management platform', value: 'genius_core', next: 'q2_sources' },
+      { label: 'Smart Strength — connected equipment & training', value: 'smart_strength', next: 'q2_sources' },
+      { label: 'Cross-product / other', value: 'other', next: 'q2_sources' },
+    ],
+  },
+
+  // ─── Step 2: Existing Knowledge ─────────────────────────────────────────────
+  {
+    id: 'q2_sources',
+    step: 2,
+    stepTitle: 'Existing Knowledge',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'])
+      const product = answers['q1_product'] || ''
+      const hint = product === 'wellpass'
+        ? 'For Wellpass topics, check Mixpanel retention events, NPS verbatims, and the UXR repo for any member experience studies.'
+        : product === 'genius_core'
+        ? 'For Genius Core, check support tickets and prior operator research in the UXR repo first.'
+        : 'Check the UXR repository, analytics dashboards, and support feedback before starting new research.'
+      return `Before new research: what do you already know? ${hint} This avoids duplicating effort and sharpens exactly what still needs to be answered for "${topic}".`
+    },
+    question: 'Which of these have you already checked?',
+    type: 'multi_choice',
+    next: 'q2_findings',
+    options: [
+      { label: 'Product analytics (Mixpanel, Tableau, dashboards)', value: 'analytics', next: 'q2_findings' },
+      { label: 'Customer feedback (Zendesk, NPS, Productboard)', value: 'support', next: 'q2_findings' },
+      { label: 'UXR repository / previous research reports', value: 'uxr_repo', next: 'q2_findings' },
+      { label: 'Session recordings or usability studies', value: 'sessions', next: 'q2_findings' },
+      { label: 'Competitor or market research', value: 'market', next: 'q2_findings' },
+      { label: 'None yet — starting from scratch', value: 'none', next: 'q3_audience' },
+    ],
+  },
+
+  {
+    id: 'q2_findings',
+    step: 2,
+    stepTitle: 'Existing Knowledge',
+    coaching: `Good — you have existing data to work with. Summarize what you found. The more specific, the better we can identify what's already answered vs. what still needs new research.`,
+    question: 'What did you find? Paste key findings, raw data, or upload a file.',
+    placeholder: 'e.g. "Mixpanel shows 40% drop-off at filter step. Support tickets mention confusion about filter labels. A 2023 study found members prefer fewer, broader categories…"',
+    type: 'text',
+    next: 'q3_audience',
+    canPaste: true,
+    canUpload: true,
+  },
+
+  // ─── Step 3: Target Audience ─────────────────────────────────────────────────
+  {
+    id: 'q3_audience',
+    step: 3,
+    stepTitle: 'Target Audience',
+    coaching: (answers: Answers) => {
+      const role = answers['q1_role'] ?? ''
+      const topic = short(answers['q1_topic'])
+      if (role === 'Product Manager') {
+        return `PM guardrail: "all users" is not a valid target. Research "${topic}" with whom specifically — which segment, behavior pattern, or tenure? The more specific the audience, the more actionable the findings.`
+      }
+      if (role === 'Designer') {
+        return `Designer guardrail: are you planning to test with real target users, or internal colleagues? Internal feedback is useful — but it's not user research. Make sure you're reaching the actual user segment for "${topic}".`
+      }
+      return `Who should we recruit for research on "${topic}"? Broad audiences produce broad (often unusable) findings. Be as specific as possible.`
+    },
+    question: 'Who are you trying to learn from?',
+    type: 'multi_choice',
+    next: 'q3_access',
+    isKeyQuestion: true,
+    options: [
+      { label: 'Wellpass Members (active)', value: 'wp_member', next: 'q3_access' },
+      { label: 'Non-members / prospects', value: 'non_member', next: 'q3_access' },
+      { label: 'Trainers / fitness professionals', value: 'trainers', next: 'q3_access' },
+      { label: 'HR / Corporate clients (B2B)', value: 'hr_cse', next: 'q3_access' },
+      { label: 'Gym operators / partners', value: 'partner_operator', next: 'q3_access' },
+      { label: 'Internal team / employees', value: 'internal', next: 'q3_access' },
+      { label: 'Other', value: 'other', next: 'q3_access', allowText: true },
+    ],
+  },
+
+  {
+    id: 'q3_access',
+    step: 3,
+    stepTitle: 'Target Audience',
+    coaching: (answers: Answers) => {
+      const audience = (answers['q3_audience'] || '').toLowerCase()
+      const isSpecialized = audience.includes('trainer') || audience.includes('operator') || audience.includes('b2b') || audience.includes('corporate')
+      if (isSpecialized) {
+        return `Heads up: for specialized audiences like trainers, operators, or B2B contacts, recruitment usually requires the UXR panel or partner contacts — self-serve recruiting is typically not possible here.`
+      }
+      return `Access to your target users directly affects what research approach is possible. If you can't reach them yourself, the UXR team handles recruitment.`
+    },
+    question: 'Can you access your target user group for research?',
+    type: 'choice',
+    next: 'q4_type',
+    options: [
+      { label: 'Yes — I can recruit them directly (our panel, tools, network)', value: 'yes_easy', next: 'q4_type' },
+      { label: 'Yes, but I need support (UXR panel, HR contacts, partner list)', value: 'yes_help', next: 'q4_type' },
+      { label: 'No — I have no way to reach this audience', value: 'no', next: 'q4_type' },
+      { label: 'Not sure yet', value: 'unsure', next: 'q4_type' },
+    ],
+  },
+
+  // ─── Step 4: Research Approach ───────────────────────────────────────────────
+  {
+    id: 'q4_type',
+    step: 4,
+    stepTitle: 'Research Approach',
+    coaching: (answers: Answers) => {
+      const audience = answers['q3_audience'] || ''
+      const topic = answers['q1_topic'] || ''
+      return audience && topic
+        ? `Studying "${short(topic)}" with ${audience}. Qualitative → understand WHY (interviews, usability). Quantitative → measure HOW MANY or WHICH OPTION (survey, preference test). The choice depends on whether you're exploring or validating.`
+        : 'Qualitative uncovers the "why" behind behavior. Quantitative tells you "how many" or "which option wins". This determines the research method.'
+    },
+    question: 'What type of insight do you primarily need?',
+    type: 'choice',
+    next: 'q5_impact',
+    getDynamicOptions: (answers: Answers): ChoiceOption[] => {
+      const topic = (answers['q1_topic'] ?? '').toLowerCase()
+      const decision = (answers['q1_decision'] ?? '').toLowerCase()
+      const combined = `${topic} ${decision}`
+      const topicRaw = answers['q1_topic'] ?? ''
+
+      const hasWhy = ['why', 'reason', 'motivat', 'barrier', 'cause', 'attitude', 'perception', 'mental model', 'journey', 'behavior', 'behaviour'].some(s => combined.includes(s))
+      const hasDiscovery = ['what', 'which type', 'what kind', 'expect', 'need', 'want', 'discover', 'explore', 'find out', 'understand'].some(s => combined.includes(s))
+      const hasPrioritize = ['which', 'rank', 'priorit', 'most important', 'most relevant', 'decide which', 'choose', 'compar', 'prefer', 'filter'].some(s => combined.includes(s))
+      const hasValidation = ['confirm', 'validat', 'how many', 'how often', 'measur', 'frequen', 'percentage', 'metric', 'scale', 'large sample'].some(s => combined.includes(s))
+
+      // decision category label also signals type
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isPrioritization = decisionCat.includes('prioriti')
+
+      type Rec = 'qualitative' | 'quantitative' | 'both' | null
+      let rec: Rec = null
+      let recNote = ''
+
+      if (!topicRaw) {
+        rec = null
+      } else if (isPrioritization || (hasPrioritize && !hasWhy)) {
+        rec = 'quantitative'
+        recNote = `You're choosing between known options — you need statistical confidence. A preference test, ranking survey, or first-click test fits here.`
+      } else if (hasWhy && !hasPrioritize && !hasValidation) {
+        rec = 'qualitative'
+        recNote = `Your question is about understanding "why" — motivations, mental models, barriers. Interviews or usability observation will surface what numbers can't capture.`
+      } else if ((hasDiscovery || hasWhy) && (hasPrioritize || hasValidation || isPrioritization)) {
+        rec = 'both'
+        const phase1 = hasWhy ? 'Start with interviews to understand the underlying context.' : 'Start with open qualitative sessions to map what users actually expect.'
+        const phase2 = hasPrioritize || isPrioritization ? 'Then follow with a survey or ranking exercise to find out which options matter most at scale.' : 'Then validate key themes with a survey to see what holds across a broader audience.'
+        recNote = `Two-phase approach: ${phase1} ${phase2}`
+      } else if (hasValidation) {
+        rec = 'quantitative'
+        recNote = `You want to validate at scale — you need a large enough sample to be statistically meaningful. A survey or preference test fits here.`
+      } else if (hasDiscovery) {
+        rec = 'both'
+        recNote = `Discovery questions benefit from a two-step approach: qualitative first to map the space, then quantitative to validate which findings hold at scale.`
+      } else {
+        rec = 'qualitative'
+        recNote = `When the research space is still open, qualitative research helps you understand what's there before you try to measure it.`
+      }
+
+      return [
+        {
+          label: 'Qualitative — understand WHY users do something',
+          value: 'qualitative',
+          next: 'q4_qual_detail',
+          recommended: rec === 'qualitative',
+          note: rec === 'qualitative' ? recNote : 'Interviews, usability observation, think-alouds. Best for open "why" questions and unexplored topics.',
+        },
+        {
+          label: 'Quantitative — numbers, metrics, statistical confidence',
+          value: 'quantitative',
+          next: 'q4_quant_detail',
+          recommended: rec === 'quantitative',
+          note: rec === 'quantitative' ? recNote : 'Surveys, preference tests, ranking. Best for validation and measuring at scale.',
+        },
+        {
+          label: 'Both — explore first, then validate at scale',
+          value: 'both',
+          next: 'q5_impact',
+          recommended: rec === 'both',
+          note: rec === 'both' ? recNote : 'Two-phase: qualitative to discover, quantitative to validate. More effort, fuller picture.',
+        },
+        {
+          label: 'Not sure yet — help me decide',
+          value: 'unsure',
+          next: 'q5_impact',
+          note: topicRaw ? `Based on "${short(topicRaw, 55)}" — the UXR team will recommend the right approach after reviewing your brief.` : undefined,
+        },
+      ]
+    },
+  },
+
+  {
+    id: 'q4_qual_detail',
+    step: 4,
+    stepTitle: 'Research Approach',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'])
+      return topic ? `For "${topic}" — what specific behavior, mental model, or friction point do you need to understand? This sharpens the discussion guide.` : null
+    },
+    question: 'What specific behavior, motivation, or pain point are you trying to understand?',
+    placeholder: "e.g. \"Why members open the app but don't complete a gym booking\" or \"What mental model trainers have about auto-generated training plans\"",
+    type: 'text',
+    next: 'q5_impact',
+  },
+
+  {
+    id: 'q4_quant_detail',
+    step: 4,
+    stepTitle: 'Research Approach',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'])
+      return topic ? `For "${topic}" — what number or threshold would actually change your product decision? This is the difference between "nice to know" and "actionable research".` : null
+    },
+    question: 'What metric or threshold would change your product decision?',
+    placeholder: 'e.g. "If fewer than 40% of users select location as their top filter, we will rethink the filter hierarchy."',
+    type: 'text',
+    next: 'q5_impact',
+  },
+
+  // ─── Step 5: Decision & Urgency ───────────────────────────────────────────────
+  {
+    id: 'q5_impact',
+    step: 5,
+    stepTitle: 'Decision & Urgency',
+    coaching: (answers: Answers) => {
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const decisionLabel = decisionCat.includes('go/no-go') ? 'a go/no-go decision'
+        : decisionCat.includes('direction') ? 'a feature direction choice'
+        : decisionCat.includes('prioriti') ? 'a prioritization call'
+        : 'a product decision'
+      return `These two questions let the UXR team score your request during the weekly prioritization sync — they don't ask you to rate yourself. Be as concrete as possible about ${decisionLabel}.`
+    },
+    question: 'What exactly will you decide based on the research results?',
+    placeholder: "e.g. \"We will decide whether to add a price filter to the gym search in v1, or launch without it. Without research, we'd be guessing based on one loud customer complaint.\"",
+    type: 'text',
+    next: 'q5_urgency',
+    minLength: 30,
+    isKeyQuestion: true,
+  },
+
+  {
+    id: 'q5_urgency',
+    step: 5,
+    stepTitle: 'Decision & Urgency',
+    coaching: (answers: Answers) => {
+      const impact = short(answers['q5_impact'], 80)
+      return impact
+        ? `For the decision about "${impact}" — is there a hard external deadline? What's the concrete cost if this is delayed by a month? Be factual, not aspirational.`
+        : `Is there a hard external deadline (launch date, contract, partner commitment) linked to this research? What's the concrete cost of a one-month delay?`
+    },
+    question: 'Is there a hard deadline, and what does a 1-month delay cost?',
+    placeholder: 'e.g. "Feature is planned for Q3 release in 8 weeks, dev is already running. A month delay means we ship without validation and may need a costly post-launch redesign." OR "No hard deadline — this is exploratory."',
+    type: 'text',
+    next: 'q6_stakeholders',
+    minLength: 20,
+  },
+
+  // ─── Step 6: Stakeholders ────────────────────────────────────────────────────
+  {
+    id: 'q6_stakeholders',
+    step: 6,
+    stepTitle: 'Stakeholders',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'])
+      return `Almost done. Who specifically needs to act on the findings from "${topic}"? Knowing stakeholders helps the UXR team frame insights in terms that drive action — and avoids last-minute scope creep.`
+    },
+    question: 'Who needs to see and act on the research findings?',
+    placeholder: 'e.g. "Product lead Maria (go/no-go decision), iOS team lead (implementation), Head of Growth (OKR owner)"',
+    type: 'text',
+    next: 'DONE',
+  },
+]
+
+export const QUESTION_MAP: Record<string, Question> = Object.fromEntries(
+  QUESTIONS.map((q) => [q.id, q])
+)
