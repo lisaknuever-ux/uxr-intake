@@ -15,13 +15,35 @@ export const QUESTIONS: Question[] = [
     id: 'q1_topic',
     step: 1,
     stepTitle: 'Research Question',
-    coaching: "Start with what you want to learn — not the solution you already have in mind. Be as specific or vague as you want; we'll sharpen it together.",
-    question: 'What are you trying to learn?',
-    placeholder: 'e.g. "We want to understand why Wellpass members stop using the workout tracker after the first week." or "Need to know which filters gym-finders actually use."',
+    coaching: "Describe your research request in one or two sentences — be as specific as you can. Don't worry about framing it perfectly; we'll refine it together.",
+    question: 'What is your research request?',
+    placeholder: 'e.g. "We want to understand why Wellpass members stop using the workout tracker after the first week." or "We need to know which filters gym-finders actually use when searching for a gym."',
+    type: 'text',
+    next: 'q1_user_problem',
+    minLength: 20,
+    isKeyQuestion: true,
+  },
+
+  {
+    id: 'q1_user_problem',
+    step: 1,
+    stepTitle: 'Research Question',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'], 60)
+      return topic
+        ? `For "${topic}" — what is the actual problem users are experiencing? Think from their perspective, not the product's. This grounds the research in a real need, not just a business question.`
+        : `What problem are users running into? Framing the research in terms of user needs — not product goals — makes findings far more actionable.`
+    },
+    question: (answers: Answers) => {
+      const topic = short(answers['q1_topic'], 45)
+      return topic
+        ? `What underlying user problem is driving this research on "${topic}"?`
+        : 'What underlying user problem is this research addressing?'
+    },
+    placeholder: 'e.g. "Members want to stay active but struggle to find gyms near their workplace during lunch breaks — their membership goes unused." or "Trainers have no structured way to track member progress, so coaching feels generic and impersonal."',
     type: 'text',
     next: 'q1_role',
     minLength: 20,
-    isKeyQuestion: true,
   },
 
   {

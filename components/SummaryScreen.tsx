@@ -12,6 +12,7 @@ interface Props {
 
 const SUMMARY_IDS = [
   'q1_topic',
+  'q1_user_problem',
   'q1_role',
   'q1_decision',
   'q1_product',
@@ -56,7 +57,8 @@ const ROLE_DISPLAY: Record<string, string> = {
 }
 
 const SHORT_LABELS: Record<string, string> = {
-  q1_topic: 'Research question',
+  q1_topic: 'Research request',
+  q1_user_problem: 'User problem',
   q1_role: 'Role',
   q1_decision: 'Decision type',
   q1_product: 'Product area',
