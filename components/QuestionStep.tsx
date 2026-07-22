@@ -116,6 +116,14 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
       })
     : rawOptions
 
+  const questionText = typeof question.question === 'function'
+    ? question.question(answers)
+    : question.question
+
+  const placeholderText = typeof question.placeholder === 'function'
+    ? question.placeholder(answers)
+    : question.placeholder
+
   const coachingText = question.coaching
     ? typeof question.coaching === 'function'
       ? question.coaching(answers)
@@ -261,7 +269,7 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
 
           <div className="flex items-start gap-2 mb-6">
             <h2 className="text-xl font-semibold text-gray-900 leading-snug flex-1">
-              {question.question}
+              {questionText}
             </h2>
             {question.isKeyQuestion && (
               <span className="shrink-0 mt-0.5 text-xs font-semibold bg-amber-100 text-amber-700 px-2 py-1 rounded-lg">
@@ -299,7 +307,7 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
                     ? 'border-amber-300 focus:ring-amber-300'
                     : 'border-gray-200 focus:ring-indigo-300'
                 }`}
-                placeholder={question.placeholder || 'Type your answer here…'}
+                placeholder={placeholderText || 'Type your answer here…'}
                 value={textValue}
                 onChange={(e) => { setTextValue(e.target.value); setShowShortWarning(false); setShowNonsenseWarning(false) }}
                 onKeyDown={handleKeyDown}

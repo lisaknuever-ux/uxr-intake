@@ -170,15 +170,28 @@ export const QUESTIONS: Question[] = [
     coaching: (answers: Answers) => {
       const role = answers['q1_role'] ?? ''
       const topic = short(answers['q1_topic'])
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isLearning = decisionCat.includes('general learning')
       if (role === 'Product Manager') {
-        return `PM guardrail: "all users" is not a valid target. Research "${topic}" with whom specifically — which segment, behavior pattern, or tenure? The more specific the audience, the more actionable the findings.`
+        return `PM guardrail: "all users" is not a valid target. For "${topic}" — which segment specifically? Active members vs. churned? A specific feature user group? The narrower the audience, the more actionable the findings.`
       }
       if (role === 'Designer') {
-        return `Designer guardrail: are you planning to test with real target users, or internal colleagues? Internal feedback is useful — but it's not user research. Make sure you're reaching the actual user segment for "${topic}".`
+        return isLearning
+          ? `Who has the most relevant experience with "${topic}"? Be specific — internal colleagues can give early feedback, but they can't replace the actual user perspective.`
+          : `Designer guardrail: are you planning to test with real target users or internal colleagues? For "${topic}", make sure the audience matches the actual product users, not proxies.`
       }
-      return `Who should we recruit for research on "${topic}"? Broad audiences produce broad (often unusable) findings. Be as specific as possible.`
+      return `For "${topic}" — who specifically needs to be in the room (or the study) to get answers you can actually act on? Be as specific as possible about segment and behavior.`
     },
-    question: 'Who are you trying to learn from?',
+    question: (answers: Answers) => {
+      const topic = short(answers['q1_topic'], 45)
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isWorkshop = decisionCat.includes('direction') || decisionCat.includes('general learning')
+      return topic
+        ? isWorkshop
+          ? `Who should be in the room for research on "${topic}"?`
+          : `For "${topic}" — who do you need to learn from?`
+        : 'Who are you trying to learn from?'
+    },
     type: 'multi_choice',
     next: 'q3_access',
     isKeyQuestion: true,
@@ -199,21 +212,46 @@ export const QUESTIONS: Question[] = [
     stepTitle: 'Target Audience',
     coaching: (answers: Answers) => {
       const audience = (answers['q3_audience'] || '').toLowerCase()
+      const isInternal = audience === 'internal team / employees'
       const isSpecialized = audience.includes('trainer') || audience.includes('operator') || audience.includes('b2b') || audience.includes('corporate')
+      if (isInternal) {
+        return `For internal sessions, the question is about facilitation — do you need UXR to help structure the session, or will you run it yourselves? This affects how the UXR team plans their involvement.`
+      }
       if (isSpecialized) {
         return `Heads up: for specialized audiences like trainers, operators, or B2B contacts, recruitment usually requires the UXR panel or partner contacts — self-serve recruiting is typically not possible here.`
       }
       return `Access to your target users directly affects what research approach is possible. If you can't reach them yourself, the UXR team handles recruitment.`
     },
-    question: 'Can you access your target user group for research?',
+    question: (answers: Answers) => {
+      const audience = (answers['q3_audience'] || '').toLowerCase()
+      const audienceLabel = short(answers['q3_audience'], 40)
+      const isInternal = audience === 'internal team / employees'
+      if (isInternal) {
+        return 'How will you run the sessions — independently or with UXR support?'
+      }
+      return audienceLabel
+        ? `Can you access ${audienceLabel} for research?`
+        : 'Can you access your target group for research?'
+    },
     type: 'choice',
     next: 'q4_type',
-    options: [
-      { label: 'Yes — I can recruit them directly (our panel, tools, network)', value: 'yes_easy', next: 'q4_type' },
-      { label: 'Yes, but I need support (UXR panel, HR contacts, partner list)', value: 'yes_help', next: 'q4_type' },
-      { label: 'No — I have no way to reach this audience', value: 'no', next: 'q4_type' },
-      { label: 'Not sure yet', value: 'unsure', next: 'q4_type' },
-    ],
+    getDynamicOptions: (answers: Answers): ChoiceOption[] => {
+      const audience = (answers['q3_audience'] || '').toLowerCase()
+      const isInternal = audience === 'internal team / employees'
+      if (isInternal) {
+        return [
+          { label: "I'll organize it myself — team is available", value: 'yes_easy', next: 'q4_type', note: 'You handle scheduling and facilitation; UXR reviews the brief and gives guidance.' },
+          { label: 'I need UXR support for facilitation or structure', value: 'yes_help', next: 'q4_type', note: 'UXR co-facilitates or designs the session structure — especially useful for workshops.' },
+          { label: 'Not sure yet', value: 'unsure', next: 'q4_type' },
+        ]
+      }
+      return [
+        { label: 'Yes — I can recruit them directly (our panel, tools, network)', value: 'yes_easy', next: 'q4_type' },
+        { label: 'Yes, but I need support (UXR panel, HR contacts, partner list)', value: 'yes_help', next: 'q4_type' },
+        { label: 'No — I have no way to reach this audience', value: 'no', next: 'q4_type' },
+        { label: 'Not sure yet', value: 'unsure', next: 'q4_type' },
+      ]
+    },
   },
 
   // ─── Step 4: Research Approach ───────────────────────────────────────────────
@@ -392,13 +430,32 @@ export const QUESTIONS: Question[] = [
     stepTitle: 'Decision & Urgency',
     coaching: (answers: Answers) => {
       const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
-      const decisionLabel = decisionCat.includes('go/no-go') ? 'a go/no-go decision'
-        : decisionCat.includes('direction') ? 'a feature direction choice'
-        : decisionCat.includes('prioriti') ? 'a prioritization call'
-        : 'a product decision'
-      return `These two questions let the UXR team score your request during the weekly prioritization sync — they don't ask you to rate yourself. Be as concrete as possible about ${decisionLabel}.`
+      const isLearning = decisionCat.includes('general learning')
+      if (isLearning) {
+        return `Even for exploratory research, it helps to articulate what you'd do differently based on what you learn. This doesn't need to be a hard decision — but "we would explore X further" or "we'd deprioritize Y" is enough to make the findings actionable.`
+      }
+      const decisionLabel = decisionCat.includes('go') && decisionCat.includes('no') ? 'the go/no-go decision'
+        : decisionCat.includes('direction') ? 'the feature direction choice'
+        : decisionCat.includes('prioriti') ? 'the prioritization call'
+        : 'the decision'
+      return `These two questions let the UXR team score your request in the weekly prioritization sync. Be concrete about ${decisionLabel} — what specifically changes in the roadmap or design based on what you learn?`
     },
-    question: 'What exactly will you decide based on the research results?',
+    question: (answers: Answers) => {
+      const topic = short(answers['q1_topic'], 45)
+      const audience = short(answers['q3_audience'], 30)
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isLearning = decisionCat.includes('general learning')
+      if (isLearning && topic) {
+        return `What would you do differently based on what you learn about "${topic}"?`
+      }
+      if (topic && audience) {
+        return `After learning from ${audience} about "${topic}" — what exactly will you decide?`
+      }
+      if (topic) {
+        return `Based on what you learn about "${topic}" — what exactly will you decide?`
+      }
+      return 'What exactly will you decide based on the research results?'
+    },
     placeholder: "e.g. \"We will decide whether to add a price filter to the gym search in v1, or launch without it. Without research, we'd be guessing based on one loud customer complaint.\"",
     type: 'text',
     next: 'q5_urgency',
@@ -411,13 +468,36 @@ export const QUESTIONS: Question[] = [
     step: 5,
     stepTitle: 'Decision & Urgency',
     coaching: (answers: Answers) => {
-      const impact = short(answers['q5_impact'], 80)
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isLearning = decisionCat.includes('general learning')
+      const impact = short(answers['q5_impact'], 70)
+      if (isLearning) {
+        return `For exploratory research, there's often no hard deadline — that's fine. But even a rough timing expectation ("we'd want this before Q4 planning") helps the UXR team prioritize.`
+      }
       return impact
-        ? `For the decision about "${impact}" — is there a hard external deadline? What's the concrete cost if this is delayed by a month? Be factual, not aspirational.`
-        : `Is there a hard external deadline (launch date, contract, partner commitment) linked to this research? What's the concrete cost of a one-month delay?`
+        ? `For "${impact}" — is there a hard external deadline (launch, sprint, stakeholder review)? What's the concrete cost of a 1-month delay? Be factual, not aspirational.`
+        : `Is there a hard external deadline linked to this research? What's the concrete cost of a one-month delay?`
     },
-    question: 'Is there a hard deadline, and what does a 1-month delay cost?',
-    placeholder: 'e.g. "Feature is planned for Q3 release in 8 weeks, dev is already running. A month delay means we ship without validation and may need a costly post-launch redesign." OR "No hard deadline — this is exploratory."',
+    question: (answers: Answers) => {
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isLearning = decisionCat.includes('general learning')
+      const impact = short(answers['q5_impact'], 50)
+      if (isLearning) {
+        return 'Is there any timing context — or is this open-ended exploration?'
+      }
+      if (impact) {
+        return `For the decision about "${impact}" — is there a hard deadline?`
+      }
+      return 'Is there a hard deadline, and what does a 1-month delay cost?'
+    },
+    placeholder: (answers: Answers) => {
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isLearning = decisionCat.includes('general learning')
+      if (isLearning) {
+        return 'e.g. "No hard deadline — exploratory for now, but ideally before Q4 planning in October." OR "We have a strategy review in 6 weeks where this could inform direction."'
+      }
+      return 'e.g. "Feature is planned for Q3 release in 8 weeks, dev is already running. A month delay means we ship without validation." OR "No hard deadline — this is exploratory."'
+    },
     type: 'text',
     next: 'q6_stakeholders',
     minLength: 20,
@@ -429,10 +509,19 @@ export const QUESTIONS: Question[] = [
     step: 6,
     stepTitle: 'Stakeholders',
     coaching: (answers: Answers) => {
-      const topic = short(answers['q1_topic'])
-      return `Almost done. Who specifically needs to act on the findings from "${topic}"? Knowing stakeholders helps the UXR team frame insights in terms that drive action — and avoids last-minute scope creep.`
+      const topic = short(answers['q1_topic'], 45)
+      const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
+      const isGoNogo = decisionCat.includes('go') && decisionCat.includes('no')
+      return isGoNogo
+        ? `For a go/no-go on "${topic}": who has the authority to make that call, and who implements it if you proceed? Those are your primary stakeholders.`
+        : `Almost done. Who specifically needs to act on findings from "${topic}"? Knowing this helps the UXR team frame insights in terms that drive action — and avoids last-minute scope creep.`
     },
-    question: 'Who needs to see and act on the research findings?',
+    question: (answers: Answers) => {
+      const topic = short(answers['q1_topic'], 45)
+      return topic
+        ? `Who needs to see and act on findings from "${topic}"?`
+        : 'Who needs to see and act on the research findings?'
+    },
     placeholder: 'e.g. "Product lead Maria (go/no-go decision), iOS team lead (implementation), Head of Growth (OKR owner)"',
     type: 'text',
     next: 'DONE',

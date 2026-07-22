@@ -54,8 +54,8 @@ export interface Question {
   step: number
   stepTitle: string
   coaching?: string | ((answers: Answers) => string | null) | null
-  question: string
-  placeholder?: string
+  question: string | ((answers: Answers) => string)
+  placeholder?: string | ((answers: Answers) => string)
   type: QuestionType
   options?: ChoiceOption[]
   next?: string

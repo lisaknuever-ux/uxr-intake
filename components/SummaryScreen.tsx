@@ -105,7 +105,11 @@ export default function SummaryScreen({ answers, onBack, onSubmit }: Props) {
 
   const items = SUMMARY_IDS
     .filter((id) => answers[id])
-    .map((id) => ({ id, label: SHORT_LABELS[id] || QUESTION_MAP[id]?.question || id, value: displayValue(id, answers[id]) }))
+    .map((id) => {
+      const q = QUESTION_MAP[id]?.question
+      const qLabel = typeof q === 'function' ? q(answers) : q
+      return { id, label: SHORT_LABELS[id] || qLabel || id, value: displayValue(id, answers[id]) }
+    })
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50">
