@@ -37,13 +37,14 @@ export default function Home() {
     decision: string,
     followUp?: string,
     audience?: string,
-    existingKnowledge?: string
+    existingKnowledge?: string,
+    userProblem?: string
   ) => {
     try {
       const res = await fetch('/api/generate-coaching', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, decision, followUp, audience, existingKnowledge }),
+        body: JSON.stringify({ topic, decision, followUp, audience, existingKnowledge, userProblem }),
       })
       if (res.ok) {
         const notes = await res.json()
@@ -174,7 +175,8 @@ export default function Home() {
       const decision = newAnswers['q1_decision'] ?? ''
       const followUp = newAnswers['q1_followup']
       const existingKnowledge = newAnswers['q2_findings'] ?? newAnswers['q2_findings_raw']
-      triggerCoachingGeneration(topic, decision, followUp, answer, existingKnowledge)
+      const userProblem = newAnswers['q1_user_problem']
+      triggerCoachingGeneration(topic, decision, followUp, answer, existingKnowledge, userProblem)
       triggerMethodRecommendation(topic, decision, followUp, answer, existingKnowledge)
     }
   }

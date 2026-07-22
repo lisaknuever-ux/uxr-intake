@@ -20,12 +20,13 @@ export interface CoachingNotes {
 
 export async function POST(request: NextRequest) {
   try {
-    const { topic, decision, followUp, audience, existingKnowledge } = (await request.json()) as {
+    const { topic, decision, followUp, audience, existingKnowledge, userProblem } = (await request.json()) as {
       topic: string
       decision: string
       followUp?: string
       audience?: string
       existingKnowledge?: string
+      userProblem?: string
     }
 
     const message = await anthropic.messages.create({
@@ -37,8 +38,9 @@ export async function POST(request: NextRequest) {
           content: `You are a UX research coach helping a product team member fill out a research intake form.
 
 Their research request:
-- Research question: "${topic}"
+- Research request: "${topic}"
 - Decision type: "${decision}"
+${userProblem ? `- Underlying user problem: "${userProblem}"` : ''}
 ${followUp ? `- Additional context: "${followUp}"` : ''}
 ${audience ? `- Target audience already identified: "${audience}"` : ''}
 ${existingKnowledge ? `- Existing knowledge/data they have: "${existingKnowledge.substring(0, 400)}"` : ''}

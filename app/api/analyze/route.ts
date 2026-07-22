@@ -65,7 +65,8 @@ function buildPrompt(answers: Answers, existingResearch: string): string {
 Research Request:
 - Submitted by: ${answers['q1_role'] === 'pm' ? 'Product Manager' : answers['q1_role'] === 'designer' ? 'Designer' : 'Other'}
 - Product area: ${answers['q1_product'] || '(not provided)'}
-- Research question: ${answers['q1_topic'] || '(not provided)'}
+- Research request: ${answers['q1_topic'] || '(not provided)'}
+- Underlying user problem: ${answers['q1_user_problem'] || '(not provided)'}
 - Clarifying context (if asked): ${answers['q1_followup'] || '(none)'}
 - Decision category: ${decisionCatLabel}
 - Specific decision to be made: ${answers['q5_impact'] || '(not provided)'}
@@ -77,6 +78,7 @@ Research Request:
 - User access: ${accessLabel}
 - Insight type: ${answers['q4_type'] || '(not provided)'}
 - Qualitative focus: ${answers['q4_qual_detail'] || '(not provided)'}
+- Workshop goal: ${answers['q4_workshop_detail'] || '(not provided)'}
 - Success metric: ${answers['q4_quant_detail'] || '(not provided)'}
 - Stakeholders: ${answers['q6_stakeholders'] || '(not provided)'}
 ${existingResearch}
@@ -194,12 +196,16 @@ function buildSlackBlocks(answers: Answers, analysis: AIAnalysis): object {
         fields: [
           {
             type: 'mrkdwn',
-            text: `*Research Question*\n${answers['q1_topic'] || '—'}`,
+            text: `*Research Request*\n${answers['q1_topic'] || '—'}`,
           },
           {
             type: 'mrkdwn',
             text: `*Decision to be made*\n${answers['q5_impact'] || '—'}`,
           },
+          ...(answers['q1_user_problem'] ? [{
+            type: 'mrkdwn',
+            text: `*User Problem*\n${answers['q1_user_problem']}`,
+          }] : []),
         ],
       },
       {

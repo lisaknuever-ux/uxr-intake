@@ -38,9 +38,10 @@ export function generateBriefText(answers: Answers): string {
     '',
     `Submitted by: ${roleLabel} · Product area: ${productLabel}`,
     '',
-    '📌 Research Question',
+    '📌 Research Request',
     ans(answers, 'q1_topic'),
-    ...(answers['q1_followup'] ? [`\nContext: ${answers['q1_followup']}`] : []),
+    ...(answers['q1_followup'] ? [`Context: ${answers['q1_followup']}`] : []),
+    ...(answers['q1_user_problem'] ? [`\n🧩 Underlying User Problem`, answers['q1_user_problem']] : []),
     '',
     '🎯 Decision to be made',
     `Type: ${decisionCatLabel}`,
@@ -61,6 +62,7 @@ export function generateBriefText(answers: Answers): string {
 
   if (answers['q4_qual_detail']) lines.push(`Focus: ${answers['q4_qual_detail']}`)
   if (answers['q4_quant_detail']) lines.push(`Success metric: ${answers['q4_quant_detail']}`)
+  if (answers['q4_workshop_detail']) lines.push(`Workshop goal: ${answers['q4_workshop_detail']}`)
 
   lines.push(
     '',
@@ -117,7 +119,9 @@ export function generateBriefSections(answers: Answers) {
   const decisionParts = [`Type: ${decisionCatLabel}`, ans(answers, 'q5_impact')]
 
   return {
-    researchQuestion: ans(answers, 'q1_topic') + (answers['q1_followup'] ? `\nContext: ${answers['q1_followup']}` : ''),
+    researchQuestion: ans(answers, 'q1_topic')
+      + (answers['q1_followup'] ? `\nContext: ${answers['q1_followup']}` : '')
+      + (answers['q1_user_problem'] ? `\n\nUser Problem: ${answers['q1_user_problem']}` : ''),
     decision: decisionParts.join('\n'),
     existingKnowledge: existingParts.join('\n'),
     targetAudience: audienceParts.join('\n'),
