@@ -111,6 +111,7 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
         if (opt.value === 'qualitative') return { ...opt, recommended: methodRec.recommended === 'qualitative', note: methodRec.recommended === 'qualitative' ? `✨ ${methodRec.reason}` : methodRec.qualNote }
         if (opt.value === 'quantitative') return { ...opt, recommended: methodRec.recommended === 'quantitative', note: methodRec.recommended === 'quantitative' ? `✨ ${methodRec.reason}` : methodRec.quantNote }
         if (opt.value === 'both') return { ...opt, recommended: methodRec.recommended === 'both', note: methodRec.recommended === 'both' ? `✨ ${methodRec.reason}` : methodRec.bothNote }
+        if (opt.value === 'workshop') return { ...opt, recommended: methodRec.recommended === 'workshop', note: methodRec.recommended === 'workshop' ? `✨ ${methodRec.reason}` : methodRec.workshopNote }
         return opt
       })
     : rawOptions

@@ -225,8 +225,8 @@ export const QUESTIONS: Question[] = [
       const audience = answers['q3_audience'] || ''
       const topic = answers['q1_topic'] || ''
       return audience && topic
-        ? `Studying "${short(topic)}" with ${audience}. Qualitative → understand WHY (interviews, usability). Quantitative → measure HOW MANY or WHICH OPTION (survey, preference test). The choice depends on whether you're exploring or validating.`
-        : 'Qualitative uncovers the "why" behind behavior. Quantitative tells you "how many" or "which option wins". This determines the research method.'
+        ? `For "${short(topic)}" with ${audience}: Qualitative → understand WHY (interviews, observation). Quantitative → measure HOW MANY or rank options (surveys, preference tests). Workshop → generate ideas together (ideation, co-design). Pick what the research needs to produce.`
+        : 'Qualitative uncovers the "why" behind behavior. Quantitative tells you "how many" or "which option wins". Workshop sessions generate new ideas or directions together.'
     },
     question: 'What type of insight do you primarily need?',
     type: 'choice',
@@ -237,30 +237,33 @@ export const QUESTIONS: Question[] = [
       const combined = `${topic} ${decision}`
       const topicRaw = answers['q1_topic'] ?? ''
 
+      const hasIdeation = ['ideation', 'workshop', 'co-design', 'co-creation', 'brainstorm', 'generate idea', 'neue ideen', 'ideen generier', 'konzept generier', 'participatory', 'design sprint', 'kreativ'].some(s => combined.includes(s))
       const hasWhy = ['why', 'reason', 'motivat', 'barrier', 'cause', 'attitude', 'perception', 'mental model', 'journey', 'behavior', 'behaviour'].some(s => combined.includes(s))
       const hasDiscovery = ['what', 'which type', 'what kind', 'expect', 'need', 'want', 'discover', 'explore', 'find out', 'understand'].some(s => combined.includes(s))
       const hasPrioritize = ['which', 'rank', 'priorit', 'most important', 'most relevant', 'decide which', 'choose', 'compar', 'prefer', 'filter'].some(s => combined.includes(s))
       const hasValidation = ['confirm', 'validat', 'how many', 'how often', 'measur', 'frequen', 'percentage', 'metric', 'scale', 'large sample'].some(s => combined.includes(s))
 
-      // decision category label also signals type
       const decisionCat = (answers['q1_decision'] ?? '').toLowerCase()
       const isPrioritization = decisionCat.includes('prioriti')
 
-      type Rec = 'qualitative' | 'quantitative' | 'both' | null
+      type Rec = 'qualitative' | 'quantitative' | 'both' | 'workshop' | null
       let rec: Rec = null
       let recNote = ''
 
       if (!topicRaw) {
         rec = null
+      } else if (hasIdeation) {
+        rec = 'workshop'
+        recNote = `Your question is about generating ideas or directions together — a workshop or co-design session fits much better than interviews or surveys here.`
       } else if (isPrioritization || (hasPrioritize && !hasWhy)) {
         rec = 'quantitative'
         recNote = `You're choosing between known options — you need statistical confidence. A preference test, ranking survey, or first-click test fits here.`
       } else if (hasWhy && !hasPrioritize && !hasValidation) {
         rec = 'qualitative'
-        recNote = `Your question is about understanding "why" — motivations, mental models, barriers. Interviews or usability observation will surface what numbers can't capture.`
+        recNote = `Your question is about understanding "why" — motivations, mental models, barriers. Qualitative sessions will surface what numbers can't capture.`
       } else if ((hasDiscovery || hasWhy) && (hasPrioritize || hasValidation || isPrioritization)) {
         rec = 'both'
-        const phase1 = hasWhy ? 'Start with interviews to understand the underlying context.' : 'Start with open qualitative sessions to map what users actually expect.'
+        const phase1 = hasWhy ? 'Start with qualitative sessions to understand the underlying context.' : 'Start with open qualitative sessions to map what users actually expect.'
         const phase2 = hasPrioritize || isPrioritization ? 'Then follow with a survey or ranking exercise to find out which options matter most at scale.' : 'Then validate key themes with a survey to see what holds across a broader audience.'
         recNote = `Two-phase approach: ${phase1} ${phase2}`
       } else if (hasValidation) {
@@ -276,11 +279,11 @@ export const QUESTIONS: Question[] = [
 
       return [
         {
-          label: 'Qualitative — understand WHY users do something',
+          label: 'Qualitative — understand WHY users think or do something',
           value: 'qualitative',
           next: 'q4_qual_detail',
           recommended: rec === 'qualitative',
-          note: rec === 'qualitative' ? recNote : 'Interviews, usability observation, think-alouds. Best for open "why" questions and unexplored topics.',
+          note: rec === 'qualitative' ? recNote : 'Interviews, usability observation, contextual sessions. Best for open "why" questions and unexplored topics.',
         },
         {
           label: 'Quantitative — numbers, metrics, statistical confidence',
@@ -290,9 +293,16 @@ export const QUESTIONS: Question[] = [
           note: rec === 'quantitative' ? recNote : 'Surveys, preference tests, ranking. Best for validation and measuring at scale.',
         },
         {
+          label: 'Workshop / Co-design — generate ideas or directions together',
+          value: 'workshop',
+          next: 'q4_workshop_detail',
+          recommended: rec === 'workshop',
+          note: rec === 'workshop' ? recNote : 'Ideation sessions, participatory design, concept generation. Best when you need new directions, not just validation.',
+        },
+        {
           label: 'Both — explore first, then validate at scale',
           value: 'both',
-          next: 'q5_impact',
+          next: 'q4_qual_detail',
           recommended: rec === 'both',
           note: rec === 'both' ? recNote : 'Two-phase: qualitative to discover, quantitative to validate. More effort, fuller picture.',
         },
@@ -312,7 +322,9 @@ export const QUESTIONS: Question[] = [
     stepTitle: 'Research Approach',
     coaching: (answers: Answers) => {
       const topic = short(answers['q1_topic'])
-      return topic ? `For "${topic}" — what specific behavior, mental model, or friction point do you need to understand? This sharpens the discussion guide.` : null
+      const isBoth = (answers['q4_type'] ?? '').toLowerCase().includes('both')
+      if (isBoth) return topic ? `For "${topic}" — what's the qualitative side: which specific behavior, mental model, or friction point should the exploratory sessions uncover first?` : null
+      return topic ? `For "${topic}" — what specific behavior, mental model, or friction point do you need to understand? This shapes the research focus and session structure.` : null
     },
     question: 'What specific behavior, motivation, or pain point are you trying to understand?',
     placeholder: "e.g. \"Why members open the app but don't complete a gym booking\" or \"What mental model trainers have about auto-generated training plans\"",
@@ -332,6 +344,45 @@ export const QUESTIONS: Question[] = [
     placeholder: 'e.g. "If fewer than 40% of users select location as their top filter, we will rethink the filter hierarchy."',
     type: 'text',
     next: 'q5_impact',
+  },
+
+  {
+    id: 'q4_workshop_detail',
+    step: 4,
+    stepTitle: 'Research Approach',
+    coaching: (answers: Answers) => {
+      const topic = short(answers['q1_topic'])
+      return topic ? `For "${topic}" — what should participants walk away with? This determines the session format and facilitation approach.` : null
+    },
+    question: 'What is the primary goal of the workshop or co-design session?',
+    type: 'choice',
+    next: 'q5_impact',
+    options: [
+      {
+        label: 'Generate new ideas or directions',
+        value: 'ideation',
+        next: 'q5_impact',
+        note: 'Divergent phase — open-ended exploration, how-might-we, ideation formats. Output: a set of new directions to evaluate.',
+      },
+      {
+        label: 'Refine and prioritize existing concepts',
+        value: 'refinement',
+        next: 'q5_impact',
+        note: 'Convergent phase — narrowing down a set of options with user input. Output: ranked or selected directions.',
+      },
+      {
+        label: 'Map journeys or mental models together',
+        value: 'journey_mapping',
+        next: 'q5_impact',
+        note: 'Collaborative journey or empathy mapping. Output: a shared understanding of the user experience.',
+      },
+      {
+        label: 'Test early concepts or prototypes together',
+        value: 'concept_testing',
+        next: 'q5_impact',
+        note: 'Co-evaluation of rough ideas before formal usability testing. Output: early signal on what resonates.',
+      },
+    ],
   },
 
   // ─── Step 5: Decision & Urgency ───────────────────────────────────────────────
