@@ -230,8 +230,12 @@ export const QUESTIONS: Question[] = [
         rec = 'both'
         recNote = `Discovery questions benefit from a two-step approach: qualitative first to map the space and uncover the real options, then quantitative to validate which findings hold across a larger group.`
       } else {
-        rec = 'qualitative'
-        recNote = `When the research space is still open, qualitative research helps you understand what's there before you try to measure it.`
+        // No keyword signal matched (this heuristic only recognizes English trigger words —
+        // it will also miss non-English input, unusual phrasing, or genuinely novel topics).
+        // Defaulting to a specific recommendation here would be presumptuous and misleading,
+        // so show no "recommended" badge at all and let the requester decide. The real,
+        // content-based judgment happens later in /api/analyze via Claude.
+        rec = null
       }
 
       const topicShort = short(topicRaw, 55)

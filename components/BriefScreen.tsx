@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Answers, AIAnalysis } from '@/types'
 import { generateBriefText, generateBriefSections } from '@/lib/brief'
-import { selectMethod, EFFORT_COLORS } from '@/lib/methods'
+import { resolveMethod, EFFORT_COLORS } from '@/lib/methods'
 import { computeReadinessChecklist } from '@/lib/readiness'
 import { getRoleGuardrails } from '@/lib/guardrails'
 
@@ -34,9 +34,9 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(false)
 
-  const briefText = generateBriefText(answers)
+  const briefText = generateBriefText(answers, analysis)
   const sections = generateBriefSections(answers)
-  const method = selectMethod(answers)
+  const method = resolveMethod(answers, analysis)
   const readiness = computeReadinessChecklist(answers)
   const guardrails = getRoleGuardrails(answers)
 
@@ -327,7 +327,14 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
 
             <div>
               <p className="text-xs font-semibold text-indigo-400 uppercase tracking-wide mb-1">Why this method?</p>
-              <p className="text-sm text-indigo-800 leading-relaxed">{method.why(answers)}</p>
+              <p className="text-sm text-indigo-800 leading-relaxed">
+                {analysis?.methodReasoning || method.why(answers)}
+              </p>
+              {analysis?.methodAlternativesConsidered && (
+                <p className="text-xs text-indigo-500 mt-2 leading-relaxed">
+                  <span className="font-semibold">Also considered:</span> {analysis.methodAlternativesConsidered}
+                </p>
+              )}
             </div>
 
             <div>

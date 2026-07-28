@@ -1,9 +1,11 @@
-import { Answers } from '@/types'
+import { Answers, AIAnalysis } from '@/types'
 
 export type Effort = 'Low' | 'Medium' | 'High'
 
 export interface Method {
   name: string
+  /** One crisp sentence: when this method is (and isn't) the right choice. Used to let Claude pick a method by genuine reasoning, not keyword matching. */
+  whenToUse: string
   tool: string
   effort: Effort
   timeToInsights: string
@@ -20,6 +22,7 @@ export interface Method {
 export const METHODS: Record<string, Method> = {
   usability: {
     name: 'Lyssna: Unmoderated Usability Test',
+    whenToUse: 'Use when you need to observe whether users can actually complete a specific task or flow in a prototype. Reveals usability friction and comprehension — not a good fit for measuring preference, first impressions, or IA/navigation questions in isolation.',
     tool: 'Lyssna (lyssna.com) + Figma prototype',
     effort: 'Medium',
     timeToInsights: '3–5 days',
@@ -57,6 +60,7 @@ export const METHODS: Record<string, Method> = {
 
   '5_second': {
     name: 'Lyssna: 5-Second Test',
+    whenToUse: 'Use only for first-impression / message-clarity questions — "what do people notice or understand at a glance". Not appropriate for usability, navigation, or anything requiring more than a glance.',
     tool: 'Lyssna (lyssna.com)',
     effort: 'Low',
     timeToInsights: '1–2 days',
@@ -94,6 +98,7 @@ export const METHODS: Record<string, Method> = {
 
   preference: {
     name: 'Lyssna: Preference Test',
+    whenToUse: 'Use when there are 2-3 concrete, already-designed variants and the decision is genuinely "which one" — not for open exploration, not for validating whether a single design works at all.',
     tool: 'Lyssna (lyssna.com)',
     effort: 'Low',
     timeToInsights: '1–2 days',
@@ -131,6 +136,7 @@ export const METHODS: Record<string, Method> = {
 
   first_click: {
     name: 'Lyssna: First Click Test',
+    whenToUse: 'Use specifically for navigation/findability — "where would users go to do X in an existing structure". Not for testing visual design, usability of a full task, or when the IA itself is still undecided (that\'s Card Sorting).',
     tool: 'Lyssna (lyssna.com)',
     effort: 'Low',
     timeToInsights: '1–2 days',
@@ -168,6 +174,7 @@ export const METHODS: Record<string, Method> = {
 
   interview: {
     name: 'Moderated User Interview',
+    whenToUse: 'Use when the core question is "why" — motivations, mental models, unmet needs, foundational/exploratory topics with no clear prior scope. The default for discovery-heavy or first-time-exploring-a-space requests.',
     tool: 'Google Meet or Zoom + a simple note-taking doc',
     effort: 'High',
     timeToInsights: '1–2 weeks',
@@ -212,6 +219,7 @@ export const METHODS: Record<string, Method> = {
 
   survey: {
     name: 'Survey',
+    whenToUse: 'Use to validate a hypothesis or quantify opinions/behavior at scale, especially for ranking or prioritization across many options. Not a good fit when the space is still unclear — that needs qualitative discovery first.',
     tool: 'Qualtrics or Google Forms',
     effort: 'Medium',
     timeToInsights: '1–2 weeks',
@@ -255,6 +263,7 @@ export const METHODS: Record<string, Method> = {
 
   quick_poll: {
     name: 'Quick Poll',
+    whenToUse: 'Use only for a fast, simple yes/no or single-metric directional answer to settle one specific disagreement quickly. Never for anything requiring nuance, reasoning, or exploration.',
     tool: 'Slack poll, Typeform, or Lyssna Quick Poll',
     effort: 'Low',
     timeToInsights: '1–3 days',
@@ -292,6 +301,7 @@ export const METHODS: Record<string, Method> = {
 
   card_sorting: {
     name: 'Card Sorting',
+    whenToUse: 'Use specifically when information architecture or naming/taxonomy is unclear — how users mentally group or label concepts. Not appropriate once the structure is already decided (that\'s validation, not discovery).',
     tool: 'Lyssna (lyssna.com) — Card Sort tool',
     effort: 'Medium',
     timeToInsights: '1 week',
@@ -329,6 +339,7 @@ export const METHODS: Record<string, Method> = {
 
   workshop: {
     name: 'Ideation / Co-Creation Workshop',
+    whenToUse: 'Use when you need to generate new ideas or align stakeholders and users together on direction — a generative format, not for validating a decision that\'s already been made.',
     tool: 'Miro + Google Meet (or in-person)',
     effort: 'High',
     timeToInsights: '1–3 days after the session',
@@ -365,6 +376,14 @@ export const METHODS: Record<string, Method> = {
   },
 }
 
+/**
+ * DEGRADED-MODE FALLBACK ONLY. This is a crude keyword/substring heuristic — it does not
+ * genuinely analyze the request the way a researcher would, and should never be the primary
+ * path. It exists solely for when the Claude call in /api/analyze fails or is unavailable.
+ * The real recommendation should come from `resolveMethod()`, which prefers Claude's
+ * `analysis.recommendedMethod` (backed by actual reasoning over the full request) and only
+ * falls back to this heuristic as a last resort.
+ */
 export function selectMethod(answers: Answers): Method {
   const topic = (answers['q1_topic'] ?? '').toLowerCase()
   const decision = (answers['q1_decision'] ?? '').toLowerCase()
@@ -430,4 +449,39 @@ export const EFFORT_COLORS: Record<Effort, string> = {
   Low: 'bg-green-100 text-green-700',
   Medium: 'bg-amber-100 text-amber-700',
   High: 'bg-red-100 text-red-700',
+}
+
+/** Formats the full method catalog (key + name + whenToUse) so Claude can reason over real options. */
+export function getMethodCatalogForPrompt(): string {
+  return Object.entries(METHODS)
+    .map(([key, m]) => `- "${key}" — ${m.name}: ${m.whenToUse}`)
+    .join('\n')
+}
+
+export function isValidMethodKey(key: string | undefined | null): key is string {
+  return !!key && key in METHODS
+}
+
+function keyForMethod(method: Method): string {
+  return Object.keys(METHODS).find((k) => METHODS[k] === method) ?? 'interview'
+}
+
+/**
+ * The real entry point for picking a method. Prefers Claude's own reasoned pick
+ * (analysis.recommendedMethod, backed by genuine analysis of the request in /api/analyze)
+ * and only falls back to the crude keyword heuristic (selectMethod) if no analysis is
+ * available yet or Claude returned something unusable.
+ */
+export function resolveMethod(answers: Answers, analysis?: Pick<AIAnalysis, 'recommendedMethod'> | null): Method {
+  if (analysis?.recommendedMethod && isValidMethodKey(analysis.recommendedMethod)) {
+    return METHODS[analysis.recommendedMethod]
+  }
+  return selectMethod(answers)
+}
+
+export function resolveMethodKey(answers: Answers, analysis?: Pick<AIAnalysis, 'recommendedMethod'> | null): string {
+  if (analysis?.recommendedMethod && isValidMethodKey(analysis.recommendedMethod)) {
+    return analysis.recommendedMethod
+  }
+  return keyForMethod(selectMethod(answers))
 }

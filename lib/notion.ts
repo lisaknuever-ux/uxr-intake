@@ -1,6 +1,6 @@
 import { Answers, AIAnalysis } from '@/types'
 import { generateBriefSections } from '@/lib/brief'
-import { selectMethod } from '@/lib/methods'
+import { resolveMethod } from '@/lib/methods'
 import { computeReadinessChecklist } from '@/lib/readiness'
 import { getRoleGuardrails } from '@/lib/guardrails'
 
@@ -128,7 +128,7 @@ export function buildTicketProperties(answers: Answers) {
 /** Notion page body blocks: the full briefing + AI pre-assessment + readiness + DIY recommendations. */
 export function buildTicketChildren(answers: Answers, analysis: AIAnalysis | null) {
   const sections = generateBriefSections(answers)
-  const method = selectMethod(answers)
+  const method = resolveMethod(answers, analysis)
   const readiness = computeReadinessChecklist(answers)
   const guardrails = getRoleGuardrails(answers)
   const children: Record<string, unknown>[] = []
@@ -181,7 +181,10 @@ export function buildTicketChildren(answers: Answers, analysis: AIAnalysis | nul
 
   children.push(heading('🛠️ Recommended DIY approach (if self-serve)'))
   children.push(paragraph(`${method.name} — via ${method.tool}`))
-  children.push(paragraph(method.why(answers)))
+  children.push(paragraph(analysis?.methodReasoning || method.why(answers)))
+  if (analysis?.methodAlternativesConsidered) {
+    children.push(paragraph(`Also considered: ${analysis.methodAlternativesConsidered}`))
+  }
   children.push(...bullets(method.steps))
   children.push(paragraph(`⚠️ Bias to avoid: ${method.biasWarning}`))
 

@@ -1,5 +1,5 @@
-import { Answers } from '@/types'
-import { selectMethod } from '@/lib/methods'
+import { Answers, AIAnalysis } from '@/types'
+import { resolveMethod } from '@/lib/methods'
 
 function ans(answers: Answers, id: string): string {
   return answers[id] || '—'
@@ -23,7 +23,7 @@ function rawLine(answers: Answers, id: string): string {
   return raw ? `\n   [Attached content]: ${raw.substring(0, 300)}${raw.length > 300 ? '…' : ''}` : ''
 }
 
-export function generateBriefText(answers: Answers): string {
+export function generateBriefText(answers: Answers, analysis?: AIAnalysis | null): string {
   const lines: string[] = [
     'RESEARCH REQUEST BRIEF',
     '────────────────────────────────────────',
@@ -78,7 +78,7 @@ export function generateBriefText(answers: Answers): string {
     ans(answers, 'q6_requester'),
   )
 
-  const method = selectMethod(answers)
+  const method = resolveMethod(answers, analysis)
   lines.push(
     '',
     '────────────────────────────────────────',
@@ -88,7 +88,8 @@ export function generateBriefText(answers: Answers): string {
     `Recommended Method: ${method.name}`,
     '',
     'Why this method?',
-    method.why(answers),
+    analysis?.methodReasoning || method.why(answers),
+    ...(analysis?.methodAlternativesConsidered ? ['', `Also considered: ${analysis.methodAlternativesConsidered}`] : []),
     '',
     `Tool to use: ${method.tool}`,
     '',

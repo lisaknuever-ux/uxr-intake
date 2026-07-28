@@ -21,6 +21,15 @@ export interface AIAnalysis {
   relatedStudies: string[] | null
   /** Same studies as relatedStudies, enriched with links/method/participants — filled in by the API route. */
   relatedStudiesDetailed?: RelatedStudy[]
+  /**
+   * Key into the METHODS catalog (lib/methods.ts), chosen by Claude reasoning over the actual
+   * content of the request — not a keyword heuristic. See lib/methods.ts `resolveMethod()`.
+   */
+  recommendedMethod: string
+  /** Claude's own analysis of why this specific method fits this specific request. */
+  methodReasoning: string
+  /** What other methods were considered and why they were ruled out — for transparency. */
+  methodAlternativesConsidered?: string
 }
 
 export interface ChoiceOption {

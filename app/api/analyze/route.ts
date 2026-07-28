@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { Client as NotionClient } from '@notionhq/client'
 import { Answers, AIAnalysis, RelatedStudy } from '@/types'
+import { getMethodCatalogForPrompt, resolveMethodKey, isValidMethodKey } from '@/lib/methods'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -128,6 +129,28 @@ Route to "self_serve" when:
 
 If existing studies are listed above, identify which ones (if any) are topically related to this new request. List their exact titles in "relatedStudies". If none are related, return an empty array.
 
+---
+
+Now pick the single best-fit research method. This is the part that most needs real judgment, not
+pattern-matching: don't pick a method because the question happens to contain a particular word —
+actually reason about what's being asked, what decision it feeds, who the audience is, whether the
+requester already has a hypothesis or is exploring, and whether the space is even well-understood
+yet. Two requests that use similar words can need completely different methods, and two requests
+worded very differently can need the same method — think like an experienced UX researcher reading
+this brief, the way a human researcher would triage an incoming request, not like a classifier
+matching keywords.
+
+Available methods (pick exactly one "key"):
+${getMethodCatalogForPrompt()}
+
+Consider explicitly: Is the space still unknown (favors qualitative/discovery), or is it about
+choosing between known options / measuring something at scale (favors quantitative)? Is this about
+a specific task/flow (usability), navigation in an existing structure (first-click), naming/grouping
+of concepts that isn't decided yet (card sorting), a fast yes/no gut-check (quick poll), first
+impressions only (5-second), or genuinely needing to understand motivations (interview)? If the
+request is broad enough that a single method won't fully answer it, still pick the ONE best starting
+method and explain the tradeoff in "methodAlternativesConsidered".
+
 Respond ONLY with valid JSON — no markdown, no code fences, no explanation outside the JSON:
 {
   "routing": "self_serve" or "uxr_review",
@@ -136,7 +159,10 @@ Respond ONLY with valid JSON — no markdown, no code fences, no explanation out
   "questionFeedback": "Specific 1-2 sentence feedback on the research question formulation",
   "suggestedHypothesis": "A concrete testable hypothesis if none was articulated in the request, otherwise null",
   "missingContext": ["item 1", "item 2"],
-  "relatedStudies": ["Exact title of related study 1", "Exact title of related study 2"]
+  "relatedStudies": ["Exact title of related study 1", "Exact title of related study 2"],
+  "recommendedMethod": "one of the exact method keys listed above, e.g. \\"interview\\"",
+  "methodReasoning": "2-3 sentences of genuine analysis, referencing the SPECIFIC content of this request (not a generic template), explaining exactly why this method fits this decision/audience/hypothesis-stage — written the way an experienced UX researcher would justify a triage call",
+  "methodAlternativesConsidered": "1-2 sentences on what other method(s) you considered and why you ruled them out, or null if there wasn't a real second option"
 }`
 }
 
@@ -215,9 +241,12 @@ function parseAnalysis(text: string): AIAnalysis {
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    const { answers } = (await request.json()) as { answers: Answers }
+  // Parse the body once, outside the try/catch, so it's still available for the
+  // fallback response below if anything after this point throws (a request body
+  // stream can only be read once).
+  const { answers } = (await request.json()) as { answers: Answers }
 
+  try {
     const [roadmapResearch, plansAndReports] = await Promise.all([
       fetchExistingResearch(),
       fetchPlansAndReports(),
@@ -249,12 +278,21 @@ export async function POST(request: NextRequest) {
       analysis.relatedStudiesDetailed = []
     }
 
+    // Guard against Claude returning an invalid/missing method key — fall back to the
+    // degraded keyword heuristic rather than breaking the whole response.
+    if (!isValidMethodKey(analysis.recommendedMethod)) {
+      console.error('Claude returned an invalid recommendedMethod, falling back to heuristic:', analysis.recommendedMethod)
+      analysis.recommendedMethod = resolveMethodKey(answers, null)
+      analysis.methodReasoning = analysis.methodReasoning || 'Fell back to a keyword-based default — Claude did not return a usable method choice.'
+    }
+
     // Note: Slack notification now fires from /api/submit, once the requester actually
     // creates the ticket — not here at analysis time, before they've committed to it.
 
     return NextResponse.json(analysis)
   } catch (error) {
     console.error('Analyze error:', error)
+    const fallbackMethodKey = resolveMethodKey(answers ?? {}, null)
     return NextResponse.json(
       {
         routing: 'self_serve',
@@ -264,6 +302,9 @@ export async function POST(request: NextRequest) {
         suggestedHypothesis: null,
         missingContext: [],
         relatedStudies: null,
+        relatedStudiesDetailed: [],
+        recommendedMethod: fallbackMethodKey,
+        methodReasoning: 'Claude analysis was unavailable, so this is a degraded, keyword-based default rather than a genuine recommendation — review before relying on it.',
       } satisfies AIAnalysis,
       { status: 200 }
     )
