@@ -1,53 +1,83 @@
 'use client'
 
-import { Answers } from '@/types'
+import { useState } from 'react'
+import { Answers, AIAnalysis } from '@/types'
 import { QUESTION_MAP } from '@/data/questions'
 
 interface Props {
   answers: Answers
   onBack: () => void
-  onSubmit: () => void
+  onSubmit: (analysis: AIAnalysis | null) => void
 }
 
 const SUMMARY_IDS = [
+  'q0_role',
+  'q0_role_detail',
   'q1_topic',
   'q1_decision',
-  'q2_analytics',
-  'q2_analytics_finding',
-  'q2_support_finding',
-  'q2_previous_finding',
+  'q2_sources',
+  'q2_findings',
   'q3_audience',
-  'q3_criteria_detail',
-  'q3_panel_detail',
+  'q3_product_area',
+  'q3_product_area_detail',
+  'q3_access',
+  'q3_hypothesis',
   'q4_type',
   'q4_qual_detail',
   'q4_quant_detail',
-  'q5_background',
+  'q5_priority',
+  'q5_priority_date',
   'q5_objective',
-  'q6_deadline',
+  'q5_objective_detail',
   'q6_stakeholders',
+  'q6_requester',
 ]
 
 const SHORT_LABELS: Record<string, string> = {
+  q0_role: 'Your role',
+  q0_role_detail: 'Role detail',
   q1_topic: 'Research question',
   q1_decision: 'Decision to be made',
-  q2_analytics: 'Analytics checked',
-  q2_analytics_finding: 'Analytics finding',
-  q2_support_finding: 'Support tickets finding',
-  q2_previous_finding: 'Previous research finding',
+  q2_sources: 'Knowledge sources checked',
+  q2_findings: 'Key findings',
   q3_audience: 'Target audience',
-  q3_criteria_detail: 'Recruitment criteria',
-  q3_panel_detail: 'Existing contacts',
+  q3_product_area: 'Product/feature area',
+  q3_product_area_detail: 'Product/feature area detail',
+  q3_access: 'Access to this user group',
+  q3_hypothesis: 'Hypothesis stage',
   q4_type: 'Type of insight',
   q4_qual_detail: 'Qualitative focus',
   q4_quant_detail: 'Success metric',
-  q5_background: 'Context & urgency',
+  q5_priority: 'Priority',
+  q5_priority_date: 'Insights needed by',
   q5_objective: 'Business objective',
-  q6_deadline: 'Timeline',
+  q5_objective_detail: 'KPI / target',
   q6_stakeholders: 'Stakeholders',
+  q6_requester: 'Your name & email',
 }
 
 export default function SummaryScreen({ answers, onBack, onSubmit }: Props) {
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [analyzeError, setAnalyzeError] = useState(false)
+
+  const handleSubmit = async () => {
+    setIsAnalyzing(true)
+    setAnalyzeError(false)
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers }),
+      })
+      if (!res.ok) throw new Error('API error')
+      const analysis: AIAnalysis = await res.json()
+      onSubmit(analysis)
+    } catch {
+      setAnalyzeError(true)
+      setIsAnalyzing(false)
+    }
+  }
+
   const items = SUMMARY_IDS
     .filter((id) => answers[id])
     .map((id) => ({ id, label: SHORT_LABELS[id] || QUESTION_MAP[id]?.question || id, value: answers[id] }))
@@ -72,11 +102,27 @@ export default function SummaryScreen({ answers, onBack, onSubmit }: Props) {
           </div>
 
           <button
-            onClick={onSubmit}
-            className="w-full bg-indigo-600 text-white py-3.5 rounded-xl font-semibold hover:bg-indigo-700 transition-colors"
+            onClick={handleSubmit}
+            disabled={isAnalyzing}
+            className="w-full bg-indigo-600 text-white py-3.5 rounded-xl font-semibold hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
           >
-            Generate Research Brief →
+            {isAnalyzing ? (
+              <>
+                <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                Analyzing with Claude…
+              </>
+            ) : (
+              'Analyze & Generate Brief →'
+            )}
           </button>
+          {analyzeError && (
+            <p className="text-xs text-red-600 mt-2 text-center">
+              Analysis failed — check your API key in .env.local and try again.
+            </p>
+          )}
         </div>
 
         <div className="px-8 pb-7 border-t border-gray-50 pt-4">

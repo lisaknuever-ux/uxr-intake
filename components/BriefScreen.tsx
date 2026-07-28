@@ -1,18 +1,24 @@
 'use client'
 
 import { useState } from 'react'
-import { Answers } from '@/types'
+import { Answers, AIAnalysis } from '@/types'
 import { generateBriefText, generateBriefSections } from '@/lib/brief'
+import { selectMethod, EFFORT_COLORS } from '@/lib/methods'
+import { computeReadinessChecklist } from '@/lib/readiness'
+import { getRoleGuardrails } from '@/lib/guardrails'
 
 interface Props {
   answers: Answers
   onBack: () => void
+  analysis: AIAnalysis | null
+  onSubmitted: (notionUrl: string | null) => void
 }
 
 const NOTION_ROADMAP_URL =
   'https://www.notion.so/UXR-Roadmap-352d894dd22a81a4a524df11c0248d30'
 
 const SECTION_LABELS: Record<string, string> = {
+  requesterRole: '🧑 Requester role',
   researchQuestion: '📌 Research Question',
   decision: '🎯 Decision to be made',
   existingKnowledge: '📊 Existing Knowledge',
@@ -20,13 +26,19 @@ const SECTION_LABELS: Record<string, string> = {
   insightType: '🔍 Type of Insight',
   background: '💡 Background & Context',
   timeline: '⏱ Timeline & Stakeholders',
+  requestedBy: '✉️ Requested by',
 }
 
-export default function BriefScreen({ answers, onBack }: Props) {
+export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: Props) {
   const [copied, setCopied] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(false)
 
   const briefText = generateBriefText(answers)
   const sections = generateBriefSections(answers)
+  const method = selectMethod(answers)
+  const readiness = computeReadinessChecklist(answers)
+  const guardrails = getRoleGuardrails(answers)
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(briefText)
@@ -34,10 +46,146 @@ export default function BriefScreen({ answers, onBack }: Props) {
     setTimeout(() => setCopied(false), 2500)
   }
 
+  const handleSubmitToNotion = async () => {
+    setIsSubmitting(true)
+    setSubmitError(false)
+    try {
+      const res = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers, analysis }),
+      })
+      if (!res.ok) throw new Error('Submit failed')
+      const { url } = (await res.json()) as { url: string | null }
+      onSubmitted(url)
+    } catch {
+      setSubmitError(true)
+      setIsSubmitting(false)
+    }
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50">
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-xl">
         <div className="p-8 pb-6">
+          {/* AI Routing Banner */}
+          {analysis && (
+            <div
+              className={`mb-6 rounded-xl px-4 py-3.5 border ${
+                analysis.routing === 'uxr_review'
+                  ? 'bg-orange-50 border-orange-200'
+                  : 'bg-green-50 border-green-200'
+              }`}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-base">{analysis.routing === 'uxr_review' ? '🔍' : '✅'}</span>
+                <p
+                  className={`text-sm font-semibold ${
+                    analysis.routing === 'uxr_review' ? 'text-orange-800' : 'text-green-800'
+                  }`}
+                >
+                  {analysis.routing === 'uxr_review'
+                    ? 'UXR Review Recommended'
+                    : 'You can run this study yourself'}
+                </p>
+              </div>
+              <p
+                className={`text-xs leading-relaxed ${
+                  analysis.routing === 'uxr_review' ? 'text-orange-700' : 'text-green-700'
+                }`}
+              >
+                {analysis.routingReason}
+              </p>
+              {analysis.routing === 'uxr_review' && (
+                <p className="text-xs text-orange-600 mt-1.5 font-medium">
+                  A Slack notification has been sent to the UXR team.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Related existing studies */}
+          {((analysis?.relatedStudiesDetailed && analysis.relatedStudiesDetailed.length > 0) ||
+            (analysis?.relatedStudies && analysis.relatedStudies.length > 0)) && (
+            <div className="mb-6 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+              <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-2">
+                🔁 Related research already in Notion
+              </p>
+              <ul className="space-y-1.5">
+                {analysis?.relatedStudiesDetailed && analysis.relatedStudiesDetailed.length > 0
+                  ? analysis.relatedStudiesDetailed.map((s, i) => (
+                      <li key={i} className="text-xs text-blue-800 leading-relaxed">
+                        ·{' '}
+                        {s.url ? (
+                          <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline font-medium">
+                            {s.title}
+                          </a>
+                        ) : (
+                          <span className="font-medium">{s.title}</span>
+                        )}
+                        {(s.method || s.participants || s.date) && (
+                          <span className="text-blue-500">
+                            {' '}
+                            ({[s.method, s.participants, s.date].filter(Boolean).join(' · ')})
+                          </span>
+                        )}
+                      </li>
+                    ))
+                  : analysis!.relatedStudies!.map((title, i) => (
+                      <li key={i} className="text-xs text-blue-800 leading-relaxed">· {title}</li>
+                    ))}
+              </ul>
+              <p className="text-xs text-blue-600 mt-2">
+                Review these before starting — you may be able to build on existing findings.
+              </p>
+            </div>
+          )}
+
+          {/* Readiness checklist */}
+          <div className="mb-6 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+              ✅ Readiness check
+            </p>
+            <ul className="space-y-1.5">
+              {readiness.map((r, i) => (
+                <li key={i} className="text-xs leading-relaxed flex gap-1.5">
+                  <span className={r.passed ? 'text-green-600' : 'text-red-500'}>{r.passed ? '✓' : '✗'}</span>
+                  <span className="text-slate-700">
+                    <span className="font-medium">{r.label}.</span> {r.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Role-specific guardrails */}
+          <div className="mb-6 bg-amber-50/60 border border-amber-200 rounded-xl px-4 py-3">
+            <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-2">
+              ⚠️ Watch out for ({guardrails.roleLabel})
+            </p>
+            <ul className="space-y-1.5">
+              {guardrails.items.map((item, i) => (
+                <li key={i} className="text-xs text-amber-800 leading-relaxed">· {item}</li>
+              ))}
+            </ul>
+          </div>
+
+          {/* AI Question Feedback */}
+          {analysis?.questionQuality === 'needs_refinement' && analysis.questionFeedback && (
+            <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+              <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">
+                💡 Question refinement tip
+              </p>
+              <p className="text-xs text-amber-800 leading-relaxed">{analysis.questionFeedback}</p>
+              {analysis.suggestedHypothesis && (
+                <p className="text-xs text-amber-800 mt-2 leading-relaxed">
+                  <span className="font-semibold">Suggested hypothesis:</span>{' '}
+                  {analysis.suggestedHypothesis}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Header */}
           <div className="flex items-start justify-between mb-6">
             <div>
@@ -86,18 +234,155 @@ export default function BriefScreen({ answers, onBack }: Props) {
           </div>
 
           {/* CTA */}
-          <a
-            href={NOTION_ROADMAP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block w-full text-center bg-slate-900 text-white py-3.5 rounded-xl font-semibold hover:bg-slate-800 transition-colors"
+          <button
+            onClick={handleSubmitToNotion}
+            disabled={isSubmitting}
+            className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-semibold hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
           >
-            Open UXR Roadmap in Notion →
-          </a>
+            {isSubmitting ? (
+              <>
+                <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                Creating draft ticket…
+              </>
+            ) : (
+              'Create draft ticket in UXR Roadmap →'
+            )}
+          </button>
+          {submitError && (
+            <p className="text-xs text-red-600 mt-2 text-center">
+              Couldn't create the ticket automatically. Use "Copy brief" above and paste it into a{' '}
+              <a href={NOTION_ROADMAP_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                new ticket in the UXR Roadmap
+              </a>{' '}
+              instead.
+            </p>
+          )}
           <p className="text-xs text-gray-400 text-center mt-2">
-            Click "New", then paste the copied brief into the page.
+            This creates a draft ticket (Phase: Intake) — a UXR researcher will review and re-triage it.
           </p>
         </div>
+
+        {analysis?.routing === 'uxr_review' ? (
+          /* UXR Handoff block */
+          <div className="mx-8 mb-8 bg-orange-50 border border-orange-200 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">📋</span>
+              <h3 className="text-base font-bold text-orange-900">What happens next</h3>
+            </div>
+            <ol className="space-y-3">
+              {[
+                'The UXR team has been notified via Slack.',
+                'Copy the brief above and open the UXR Roadmap in Notion.',
+                'Create a new ticket, paste the brief, and set the status to "Intake received".',
+                'A UXR researcher will review your request and follow up within 2 business days.',
+              ].map((step, i) => (
+                <li key={i} className="flex gap-2.5 text-sm text-orange-800">
+                  <span className="shrink-0 w-5 h-5 bg-orange-200 text-orange-700 rounded-full flex items-center justify-center text-xs font-bold mt-0.5">
+                    {i + 1}
+                  </span>
+                  <span className="leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ol>
+            {analysis.missingContext.length > 0 && (
+              <div className="bg-white border border-orange-100 rounded-xl px-4 py-3">
+                <p className="text-xs font-semibold text-orange-700 uppercase tracking-wide mb-2">
+                  💡 Add to your Notion ticket for a faster review
+                </p>
+                <ul className="space-y-1">
+                  {analysis.missingContext.map((item, i) => (
+                    <li key={i} className="text-xs text-orange-800 leading-relaxed">· {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* DIY Action Plan */
+          <div className="mx-8 mb-8 bg-indigo-50 border border-indigo-100 rounded-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">🛠️</span>
+                <h3 className="text-base font-bold text-indigo-900">Your DIY Action Plan</h3>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className={`font-semibold px-2.5 py-1 rounded-lg ${EFFORT_COLORS[method.effort]}`}>
+                  {method.effort} effort
+                </span>
+                <span className="text-indigo-400">·</span>
+                <span className="text-indigo-600 font-medium">{method.timeToInsights}</span>
+                <span className="text-indigo-400">·</span>
+                <span className="text-indigo-600 font-medium">{method.participantCount}</span>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-indigo-400 uppercase tracking-wide mb-1">Recommended Method</p>
+              <p className="text-sm font-bold text-indigo-900">{method.name}</p>
+              <p className="text-xs text-indigo-500 mt-0.5">Tool: {method.tool}</p>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-indigo-400 uppercase tracking-wide mb-1">Why this method?</p>
+              <p className="text-sm text-indigo-800 leading-relaxed">{method.why(answers)}</p>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-indigo-400 uppercase tracking-wide mb-2">Next Steps to Execute</p>
+              <ol className="space-y-2">
+                {method.steps.map((step, i) => (
+                  <li key={i} className="flex gap-2.5 text-sm text-indigo-800">
+                    <span className="shrink-0 w-5 h-5 bg-indigo-200 text-indigo-700 rounded-full flex items-center justify-center text-xs font-bold mt-0.5">
+                      {i + 1}
+                    </span>
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-green-50 border border-green-100 rounded-xl p-3">
+                <p className="text-xs font-bold text-green-700 mb-2">✅ Do</p>
+                <ul className="space-y-1.5">
+                  {method.dos.map((d, i) => (
+                    <li key={i} className="text-xs text-green-800 leading-relaxed">· {d}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="bg-red-50 border border-red-100 rounded-xl p-3">
+                <p className="text-xs font-bold text-red-700 mb-2">❌ Don't</p>
+                <ul className="space-y-1.5">
+                  {method.donts.map((d, i) => (
+                    <li key={i} className="text-xs text-red-800 leading-relaxed">· {d}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="bg-white border border-indigo-100 rounded-xl p-4">
+              <p className="text-xs font-bold text-indigo-700 mb-2">💡 Pro tips</p>
+              <ul className="space-y-1.5">
+                {method.tips.map((t, i) => (
+                  <li key={i} className="text-xs text-indigo-800 leading-relaxed">· {t}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="bg-white border border-indigo-100 rounded-xl p-4">
+              <p className="text-xs font-bold text-indigo-700 mb-1">🔍 Screener question hint</p>
+              <p className="text-xs text-indigo-800 leading-relaxed">{method.screenerHint(answers)}</p>
+            </div>
+
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+              <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">⚠️ Bias to avoid</p>
+              <p className="text-sm text-amber-800 leading-relaxed">{method.biasWarning}</p>
+            </div>
+          </div>
+        )}
 
         <div className="px-8 pb-7 border-t border-gray-50 pt-4">
           <button onClick={onBack} className="text-sm text-gray-400 hover:text-gray-600 transition-colors">

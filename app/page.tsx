@@ -2,21 +2,29 @@
 
 import { useState } from 'react'
 import { QUESTION_MAP, FIRST_QUESTION_ID } from '@/data/questions'
-import { Answers } from '@/types'
+import { Answers, AIAnalysis } from '@/types'
 import QuestionStep from '@/components/QuestionStep'
 import SummaryScreen from '@/components/SummaryScreen'
 import BriefScreen from '@/components/BriefScreen'
+import SuccessScreen from '@/components/SuccessScreen'
 
-type AppState = 'questions' | 'summary' | 'brief'
+type AppState = 'questions' | 'summary' | 'brief' | 'success'
 
 export default function Home() {
   const [currentId, setCurrentId] = useState(FIRST_QUESTION_ID)
   const [history, setHistory] = useState<string[]>([])
   const [answers, setAnswers] = useState<Answers>({})
   const [appState, setAppState] = useState<AppState>('questions')
+  const [analysis, setAnalysis] = useState<AIAnalysis | null>(null)
+  const [notionUrl, setNotionUrl] = useState<string | null>(null)
 
-  const handleAnswer = (questionId: string, answer: string, nextId: string) => {
-    setAnswers((prev) => ({ ...prev, [questionId]: answer }))
+  const handleAnswer = (
+    questionId: string,
+    answer: string,
+    nextId: string,
+    extras?: Record<string, string>
+  ) => {
+    setAnswers((prev) => ({ ...prev, [questionId]: answer, ...(extras ?? {}) }))
     if (nextId === 'DONE') {
       setAppState('summary')
     } else {
@@ -40,8 +48,22 @@ export default function Home() {
     setCurrentId(prev)
   }
 
+  if (appState === 'success') {
+    return <SuccessScreen notionUrl={notionUrl} />
+  }
+
   if (appState === 'brief') {
-    return <BriefScreen answers={answers} onBack={handleBack} />
+    return (
+      <BriefScreen
+        answers={answers}
+        onBack={handleBack}
+        analysis={analysis}
+        onSubmitted={(url) => {
+          setNotionUrl(url)
+          setAppState('success')
+        }}
+      />
+    )
   }
 
   if (appState === 'summary') {
@@ -49,7 +71,10 @@ export default function Home() {
       <SummaryScreen
         answers={answers}
         onBack={handleBack}
-        onSubmit={() => setAppState('brief')}
+        onSubmit={(result) => {
+          setAnalysis(result)
+          setAppState('brief')
+        }}
       />
     )
   }
@@ -60,6 +85,7 @@ export default function Home() {
     <QuestionStep
       key={currentId}
       question={currentQuestion}
+      answers={answers}
       savedAnswer={answers[currentId]}
       onAnswer={handleAnswer}
       onBack={history.length > 0 ? handleBack : undefined}

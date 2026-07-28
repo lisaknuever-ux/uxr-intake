@@ -1,8 +1,15 @@
 import { Answers } from '@/types'
-import { QUESTION_MAP } from '@/data/questions'
+import { selectMethod } from '@/lib/methods'
 
 function ans(answers: Answers, id: string): string {
   return answers[id] || '—'
+}
+
+/** For choice questions with an optional detailField (e.g. "Other: …"), append the detail text. */
+function ansWithDetail(answers: Answers, id: string): string {
+  const base = ans(answers, id)
+  const detail = answers[id + '_detail']
+  return detail ? `${base} (${detail})` : base
 }
 
 function choiceLine(answers: Answers, id: string, findingId?: string): string {
@@ -11,10 +18,18 @@ function choiceLine(answers: Answers, id: string, findingId?: string): string {
   return label + finding
 }
 
+function rawLine(answers: Answers, id: string): string {
+  const raw = answers[id + '_raw']
+  return raw ? `\n   [Attached content]: ${raw.substring(0, 300)}${raw.length > 300 ? '…' : ''}` : ''
+}
+
 export function generateBriefText(answers: Answers): string {
   const lines: string[] = [
     'RESEARCH REQUEST BRIEF',
     '────────────────────────────────────────',
+    '',
+    '🧑 Requester role',
+    ansWithDetail(answers, 'q0_role'),
     '',
     '📌 Research Question',
     ans(answers, 'q1_topic'),
@@ -23,16 +38,17 @@ export function generateBriefText(answers: Answers): string {
     ans(answers, 'q1_decision'),
     '',
     '📊 Existing Knowledge',
-    `Analytics: ${choiceLine(answers, 'q2_analytics', 'q2_analytics_finding')}`,
-    `Support tickets: ${choiceLine(answers, 'q2_support', 'q2_support_finding')}`,
-    `Previous UXR research: ${choiceLine(answers, 'q2_previous', 'q2_previous_finding')}`,
+    `Sources checked: ${ans(answers, 'q2_sources')}`,
+    ...(answers['q2_findings'] ? [`Key findings: ${answers['q2_findings']}`] : []),
+    ...(answers['q2_findings_raw'] ? [`Attached data: ${answers['q2_findings_raw'].substring(0, 400)}${answers['q2_findings_raw'].length > 400 ? '…' : ''}`] : []),
     '',
     '👥 Target Audience',
     ans(answers, 'q3_audience'),
+    `Product/feature area: ${ansWithDetail(answers, 'q3_product_area')}`,
+    `Access to this user group: ${ans(answers, 'q3_access')}`,
+    `Hypothesis stage: ${ans(answers, 'q3_hypothesis')}`,
   ]
 
-  const criteria = answers['q3_criteria_detail'] || answers['q3_panel_detail']
-  if (criteria) lines.push(`Recruitment criteria: ${criteria}`)
 
   lines.push(
     '',
@@ -45,13 +61,41 @@ export function generateBriefText(answers: Answers): string {
 
   lines.push(
     '',
-    '💡 Background & Context',
-    ans(answers, 'q5_background'),
-    `Business objective: ${ans(answers, 'q5_objective')}`,
+    '🎯 Priority & Impact',
+    `Priority: ${ans(answers, 'q5_priority')}`,
+  )
+  if (answers['q5_priority_date']) lines.push(`Needed by: ${answers['q5_priority_date']}`)
+  lines.push(`Business objective: ${ans(answers, 'q5_objective')}`)
+  if (answers['q5_objective_detail']) lines.push(`KPI / target: ${answers['q5_objective_detail']}`)
+  lines.push(
     '',
-    '⏱ Timeline & Stakeholders',
-    `Timeline: ${ans(answers, 'q6_deadline')}`,
-    `Stakeholders: ${ans(answers, 'q6_stakeholders')}`,
+    '👤 Stakeholders',
+    ans(answers, 'q6_stakeholders'),
+  )
+  lines.push(
+    '',
+    '✉️ Requested by',
+    ans(answers, 'q6_requester'),
+  )
+
+  const method = selectMethod(answers)
+  lines.push(
+    '',
+    '────────────────────────────────────────',
+    '🛠️ YOUR DIY ACTION PLAN',
+    '────────────────────────────────────────',
+    '',
+    `Recommended Method: ${method.name}`,
+    '',
+    'Why this method?',
+    method.why(answers),
+    '',
+    `Tool to use: ${method.tool}`,
+    '',
+    'Next Steps to Execute:',
+    ...method.steps.map((s, i) => `${i + 1}. ${s}`),
+    '',
+    `⚠️ Bias to avoid: ${method.biasWarning}`,
     '',
     '────────────────────────────────────────',
     'Submitted via UXR Intake App',
@@ -61,21 +105,29 @@ export function generateBriefText(answers: Answers): string {
 }
 
 export function generateBriefSections(answers: Answers) {
-  const criteria = answers['q3_criteria_detail'] || answers['q3_panel_detail']
+  const existingParts: string[] = []
+  if (answers['q2_sources']) existingParts.push(`Sources checked: ${answers['q2_sources']}`)
+  if (answers['q2_findings']) existingParts.push(`Key findings: ${answers['q2_findings']}`)
+  if (answers['q2_findings_raw']) existingParts.push(`Attached data (excerpt): ${answers['q2_findings_raw'].substring(0, 300)}${answers['q2_findings_raw'].length > 300 ? '…' : ''}`)
+  if (existingParts.length === 0) existingParts.push('No existing data sources checked yet.')
 
   return {
+    requesterRole: ansWithDetail(answers, 'q0_role'),
     researchQuestion: ans(answers, 'q1_topic'),
     decision: ans(answers, 'q1_decision'),
-    existingKnowledge: [
-      `Analytics: ${choiceLine(answers, 'q2_analytics', 'q2_analytics_finding')}`,
-      `Support tickets: ${choiceLine(answers, 'q2_support', 'q2_support_finding')}`,
-      `Previous UXR research: ${choiceLine(answers, 'q2_previous', 'q2_previous_finding')}`,
-    ].join('\n'),
-    targetAudience: ans(answers, 'q3_audience') + (criteria ? `\nRecruitment criteria: ${criteria}` : ''),
+    existingKnowledge: existingParts.join('\n'),
+    targetAudience: ans(answers, 'q3_audience') +
+      `\nProduct/feature area: ${ansWithDetail(answers, 'q3_product_area')}` +
+      `\nAccess to this user group: ${ans(answers, 'q3_access')}` +
+      `\nHypothesis stage: ${ans(answers, 'q3_hypothesis')}`,
     insightType: ans(answers, 'q4_type') +
       (answers['q4_qual_detail'] ? `\nFocus: ${answers['q4_qual_detail']}` : '') +
       (answers['q4_quant_detail'] ? `\nSuccess metric: ${answers['q4_quant_detail']}` : ''),
-    background: ans(answers, 'q5_background') + `\nBusiness objective: ${ans(answers, 'q5_objective')}`,
-    timeline: `Timeline: ${ans(answers, 'q6_deadline')}\nStakeholders: ${ans(answers, 'q6_stakeholders')}`,
+    background: `Priority: ${ans(answers, 'q5_priority')}` +
+      (answers['q5_priority_date'] ? `\nNeeded by: ${answers['q5_priority_date']}` : '') +
+      `\nBusiness objective: ${ans(answers, 'q5_objective')}` +
+      (answers['q5_objective_detail'] ? `\nKPI / target: ${answers['q5_objective_detail']}` : ''),
+    timeline: `Stakeholders: ${ans(answers, 'q6_stakeholders')}`,
+    requestedBy: ans(answers, 'q6_requester'),
   }
 }
