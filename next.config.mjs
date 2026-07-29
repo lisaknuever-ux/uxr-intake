@@ -15,7 +15,8 @@ const nextConfig = {
               headers: [
                 {
                   key: 'Content-Security-Policy',
-                  value: "frame-ancestors 'self' https://www.notion.so https://notion.site",
+                  value:
+                    "frame-ancestors 'self' https://www.notion.so https://notion.so https://app.notion.com https://*.notion.site https://notion.site",
                 },
               ],
             },

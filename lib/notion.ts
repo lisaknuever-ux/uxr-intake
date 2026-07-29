@@ -1,3 +1,4 @@
+import type { Client as NotionClient } from '@notionhq/client'
 import { Answers, AIAnalysis } from '@/types'
 import { generateBriefSections } from '@/lib/brief'
 import { resolveMethod } from '@/lib/methods'
@@ -222,4 +223,115 @@ export function buildTicketChildren(answers: Answers, analysis: AIAnalysis | nul
 
   // Notion allows up to 100 children on page creation.
   return children.slice(0, 100)
+}
+
+/**
+ * Marker text that the "New UXR Request" Notion template puts on every freshly
+ * created page. Its presence proves the page is still untouched boilerplate.
+ */
+export const TEMPLATE_MARKER = 'Auto-filled by the UXR Intake tool'
+
+function collectRichText(block: Record<string, unknown>): string {
+  const type = block.type as string | undefined
+  if (!type) return ''
+  const payload = block[type] as { rich_text?: { plain_text?: string }[] } | undefined
+  if (!payload?.rich_text) return ''
+  return payload.rich_text.map((rt) => rt.plain_text ?? '').join(' ')
+}
+
+/** All child block ids of a page, following pagination. */
+export async function listChildBlockIds(
+  notion: NotionClient,
+  pageId: string
+): Promise<string[]> {
+  const ids: string[] = []
+  let cursor: string | undefined
+
+  do {
+    const response = await notion.blocks.children.list({
+      block_id: pageId,
+      start_cursor: cursor,
+      page_size: 100,
+    })
+    response.results.forEach((block) => ids.push(block.id))
+    cursor = response.has_more ? response.next_cursor ?? undefined : undefined
+  } while (cursor)
+
+  return ids
+}
+
+async function pageStillHasTemplateMarker(
+  notion: NotionClient,
+  pageId: string
+): Promise<boolean> {
+  let cursor: string | undefined
+
+  do {
+    const response = await notion.blocks.children.list({
+      block_id: pageId,
+      start_cursor: cursor,
+      page_size: 100,
+    })
+    const found = response.results.some((block) =>
+      collectRichText(block as unknown as Record<string, unknown>).includes(TEMPLATE_MARKER)
+    )
+    if (found) return true
+    cursor = response.has_more ? response.next_cursor ?? undefined : undefined
+  } while (cursor)
+
+  return false
+}
+
+/**
+ * Finds the most recently created, still-untouched ticket that came out of the
+ * "New UXR Request" template. The embed does not know which Notion page it is
+ * rendered in, so we identify the page heuristically: Phase "New", created
+ * within the reuse window, and still carrying the template marker text.
+ */
+export async function findReusableTemplatePage(
+  notion: NotionClient,
+  databaseId: string,
+  reuseWindowMinutes: number
+): Promise<string | null> {
+  const createdAfter = new Date(Date.now() - reuseWindowMinutes * 60_000).toISOString()
+
+  const response = await notion.databases.query({
+    database_id: databaseId,
+    filter: {
+      and: [
+        { property: 'Phase', select: { equals: 'New' } },
+        { timestamp: 'created_time', created_time: { on_or_after: createdAfter } },
+      ],
+    },
+    sorts: [{ timestamp: 'created_time', direction: 'descending' }],
+    page_size: 25,
+  })
+
+  for (const page of response.results) {
+    if (await pageStillHasTemplateMarker(notion, page.id)) return page.id
+  }
+
+  return null
+}
+
+/** Removes every existing child block of a page. */
+export async function clearPageChildren(notion: NotionClient, pageId: string) {
+  const ids = await listChildBlockIds(notion, pageId)
+  for (const id of ids) {
+    await notion.blocks.delete({ block_id: id })
+  }
+}
+
+/** Appends blocks to a page, respecting Notion's 100-blocks-per-request limit. */
+export async function appendPageChildren(
+  notion: NotionClient,
+  pageId: string,
+  children: Record<string, unknown>[]
+) {
+  for (let i = 0; i < children.length; i += 100) {
+    await notion.blocks.children.append({
+      block_id: pageId,
+      children: children.slice(i, i + 100) as never,
+    })
+  }
 }
