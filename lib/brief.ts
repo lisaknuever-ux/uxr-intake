@@ -65,17 +65,17 @@ export function generateBriefText(answers: Answers, analysis?: AIAnalysis | null
     `Priority: ${ans(answers, 'q5_priority')}`,
   )
   if (answers['q5_priority_date']) lines.push(`Needed by: ${answers['q5_priority_date']}`)
+  lines.push(
+    `Gut decision without research: ${ans(answers, 'q5_gut_decision')}`,
+    `Reversibility: ${ans(answers, 'q5_reversibility')}`,
+    `Parallel work depending on this: ${ans(answers, 'q5_parallel_work')}`,
+  )
   lines.push(`Business objective: ${ans(answers, 'q5_objective')}`)
   if (answers['q5_objective_detail']) lines.push(`KPI / target: ${answers['q5_objective_detail']}`)
   lines.push(
     '',
     '👤 Stakeholders',
     ans(answers, 'q6_stakeholders'),
-  )
-  lines.push(
-    '',
-    '✉️ Requested by',
-    ans(answers, 'q6_requester'),
   )
 
   const method = resolveMethod(answers, analysis)
@@ -126,9 +126,11 @@ export function generateBriefSections(answers: Answers) {
       (answers['q4_quant_detail'] ? `\nSuccess metric: ${answers['q4_quant_detail']}` : ''),
     background: `Priority: ${ans(answers, 'q5_priority')}` +
       (answers['q5_priority_date'] ? `\nNeeded by: ${answers['q5_priority_date']}` : '') +
+      `\nGut decision without research: ${ans(answers, 'q5_gut_decision')}` +
+      `\nReversibility: ${ans(answers, 'q5_reversibility')}` +
+      `\nParallel work depending on this: ${ans(answers, 'q5_parallel_work')}` +
       `\nBusiness objective: ${ans(answers, 'q5_objective')}` +
       (answers['q5_objective_detail'] ? `\nKPI / target: ${answers['q5_objective_detail']}` : ''),
     timeline: `Stakeholders: ${ans(answers, 'q6_stakeholders')}`,
-    requestedBy: ans(answers, 'q6_requester'),
   }
 }

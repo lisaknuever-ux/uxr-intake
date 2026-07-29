@@ -102,15 +102,21 @@ function callout(text: string, emoji: string, color: string) {
   }
 }
 
+const OWNERSHIP_PROPERTY_LABELS: Record<AIAnalysis['ownership'], string> = {
+  self_serve: 'Self-Serve',
+  uxr_sparring: 'UXR-Sparring',
+  uxr_led: 'UXR-Led',
+}
+
 /** Notion page properties for a new draft ticket in the UXR Roadmap database. */
-export function buildTicketProperties(answers: Answers) {
+export function buildTicketProperties(answers: Answers, analysis?: AIAnalysis | null) {
   const title = (answers.q1_topic || 'Untitled research request').slice(0, 200)
   const tags = matchTags(answers)
 
   const properties: Record<string, unknown> = {
     'Product area': { title: [{ text: { content: title } }] },
     // "Intake" is an existing Phase option meaning "not yet triaged by UXR" —
-    // every request lands here first, regardless of the AI's self-serve/review suggestion.
+    // every request lands here first, regardless of the AI's ownership recommendation.
     Phase: { select: { name: 'Intake' } },
     Status: { status: { name: 'Backlog' } },
   }
@@ -120,6 +126,15 @@ export function buildTicketProperties(answers: Answers) {
   }
   if (answers.q5_priority_date) {
     properties['Date'] = { date: { start: answers.q5_priority_date } }
+  }
+
+  if (analysis) {
+    properties['Ownership Recommendation'] = { select: { name: OWNERSHIP_PROPERTY_LABELS[analysis.ownership] } }
+    properties['Decision Impact'] = { number: analysis.decisionImpact.score }
+    properties['Urgency Score'] = { number: analysis.urgency.score }
+    properties['Confidence Gap'] = { number: analysis.confidenceGap.score }
+    // Reuses the existing "Effort Size:" select property (already has XS/S/M/L/XL options).
+    properties['Effort Size:'] = { select: { name: analysis.effort } }
   }
 
   return properties
@@ -142,13 +157,28 @@ export function buildTicketChildren(answers: Answers, analysis: AIAnalysis | nul
   )
 
   if (analysis) {
+    const ownershipStyle: Record<AIAnalysis['ownership'], { emoji: string; color: string; label: string }> = {
+      self_serve: { emoji: '✅', color: 'green_background', label: 'Self-Serve (designer-led, with UXR gates for method + quality)' },
+      uxr_sparring: { emoji: '🤝', color: 'yellow_background', label: 'UXR-Sparring' },
+      uxr_led: { emoji: '🔍', color: 'orange_background', label: 'UXR-Led' },
+    }
+    const style = ownershipStyle[analysis.ownership]
+    children.push(callout(`AI suggests: ${style.label}. ${analysis.ownershipRationale}`, style.emoji, style.color))
+
     children.push(
-      callout(
-        `${analysis.routing === 'uxr_review' ? 'AI suggests: UXR review recommended.' : 'AI suggests: requester can likely self-serve.'} ${analysis.routingReason}`,
-        analysis.routing === 'uxr_review' ? '🔍' : '✅',
-        analysis.routing === 'uxr_review' ? 'orange_background' : 'green_background'
+      paragraph(
+        `📊 Decision Impact: ${analysis.decisionImpact.score}/3 (${analysis.decisionImpact.rationale})  ·  ` +
+          `⏱ Urgency: ${analysis.urgency.score}/3 (${analysis.urgency.rationale})  ·  ` +
+          `❓ Confidence Gap: ${analysis.confidenceGap.score}/3 (${analysis.confidenceGap.rationale})`
       )
     )
+    children.push(paragraph(`🏋️ Effort: ${analysis.effort} — ${analysis.effortRationale}`))
+
+    if (analysis.qualityFlags && analysis.qualityFlags.length > 0) {
+      children.push(heading('🚩 Quality flags'))
+      children.push(...bullets(analysis.qualityFlags.map((f) => `${f.field}: ${f.concern}`)))
+    }
+
     const detailed = analysis.relatedStudiesDetailed ?? []
     if (detailed.length > 0) {
       children.push(heading('🔁 Related existing research'))
@@ -177,9 +207,8 @@ export function buildTicketChildren(answers: Answers, analysis: AIAnalysis | nul
   children.push(heading('🔍 Type of Insight'), paragraph(sections.insightType))
   children.push(heading('💡 Background & Context'), paragraph(sections.background))
   children.push(heading('⏱ Timeline & Stakeholders'), paragraph(sections.timeline))
-  children.push(heading('✉️ Requested by'), paragraph(sections.requestedBy))
 
-  children.push(heading('🛠️ Recommended DIY approach (if self-serve)'))
+  children.push(heading('🛠️ Recommended approach (starting point — method still needs the UXR method gate)'))
   children.push(paragraph(`${method.name} — via ${method.tool}`))
   children.push(paragraph(analysis?.methodReasoning || method.why(answers)))
   if (analysis?.methodAlternativesConsidered) {

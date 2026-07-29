@@ -27,10 +27,12 @@ const SUMMARY_IDS = [
   'q4_quant_detail',
   'q5_priority',
   'q5_priority_date',
+  'q5_gut_decision',
+  'q5_reversibility',
+  'q5_parallel_work',
   'q5_objective',
   'q5_objective_detail',
   'q6_stakeholders',
-  'q6_requester',
 ]
 
 const SHORT_LABELS: Record<string, string> = {
@@ -50,10 +52,12 @@ const SHORT_LABELS: Record<string, string> = {
   q4_quant_detail: 'Success metric',
   q5_priority: 'Priority',
   q5_priority_date: 'Insights needed by',
+  q5_gut_decision: 'Gut decision without research',
+  q5_reversibility: 'Reversibility',
+  q5_parallel_work: 'Parallel work depending on this',
   q5_objective: 'Business objective',
   q5_objective_detail: 'KPI / target',
   q6_stakeholders: 'Stakeholders',
-  q6_requester: 'Your name & email',
 }
 
 export default function SummaryScreen({ answers, onBack, onSubmit }: Props) {

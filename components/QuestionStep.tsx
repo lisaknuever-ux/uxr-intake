@@ -57,6 +57,8 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
   const [showShortWarning, setShowShortWarning] = useState(false)
   const [showNonsenseWarning, setShowNonsenseWarning] = useState(false)
   const [showSkipWarning, setShowSkipWarning] = useState(false)
+  const [aiPlaceholder, setAiPlaceholder] = useState<string | null>(null)
+  const [aiRecommendation, setAiRecommendation] = useState<{ recommended: string | null; rationale: string | null } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -78,6 +80,54 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
     }
   }, [question.id, savedAnswer, question.type])
 
+  // Fetch a Claude-generated example tailored to the requester's actual topic, for
+  // questions marked dynamicPlaceholder. Falls back silently to the static placeholder
+  // (question.placeholder) while loading or if the request fails.
+  useEffect(() => {
+    setAiPlaceholder(null)
+    if (!question.dynamicPlaceholder || !answers['q1_topic']) return
+    let cancelled = false
+    fetch('/api/example-answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question.question, answers }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { example?: string | null } | null) => {
+        if (!cancelled && data?.example) setAiPlaceholder(data.example)
+      })
+      .catch(() => {
+        /* silently keep the static placeholder */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [question.id, question.dynamicPlaceholder, question.question, answers])
+
+  // Same idea, for questions marked dynamicRecommendation (currently just q4_type): a real
+  // Claude judgment call on qualitative/quantitative/both, overlaid onto the matching option
+  // below — instead of the removed keyword heuristic's "recommended" badge.
+  useEffect(() => {
+    setAiRecommendation(null)
+    if (!question.dynamicRecommendation || !answers['q1_topic']) return
+    let cancelled = false
+    fetch('/api/recommend-insight-type', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { recommended: string | null; rationale: string | null } | null) => {
+        if (!cancelled && data?.recommended) setAiRecommendation(data)
+      })
+      .catch(() => {
+        /* silently show no recommendation */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [question.id, question.dynamicRecommendation, answers])
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
     files.forEach((file) => {
@@ -96,9 +146,19 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
 
   const requiresExplicitContinue = !!(question.hasDateField || question.detailField)
 
-  const options: ChoiceOption[] = question.getDynamicOptions
+  const baseOptions: ChoiceOption[] = question.getDynamicOptions
     ? question.getDynamicOptions(answers)
     : question.options ?? []
+
+  // Overlay the live AI recommendation (if any) onto the matching option, replacing the
+  // static note and any pre-existing "recommended" flag rather than combining with it.
+  const options: ChoiceOption[] = aiRecommendation?.recommended
+    ? baseOptions.map((opt) => ({
+        ...opt,
+        recommended: opt.value === aiRecommendation.recommended,
+        note: opt.value === aiRecommendation.recommended && aiRecommendation.rationale ? aiRecommendation.rationale : opt.note,
+      }))
+    : baseOptions
 
   const coachingText = question.coaching
     ? typeof question.coaching === 'function'
@@ -244,7 +304,7 @@ export default function QuestionStep({ question, answers, savedAnswer, onAnswer,
                     ? 'border-amber-300 focus:ring-amber-300'
                     : 'border-gray-200 focus:ring-indigo-300'
                 }`}
-                placeholder={question.placeholder || 'Type your answer here…'}
+                placeholder={aiPlaceholder ? `e.g. "${aiPlaceholder}"` : question.placeholder || 'Type your answer here…'}
                 value={textValue}
                 onChange={(e) => { setTextValue(e.target.value); setShowShortWarning(false); setShowNonsenseWarning(false) }}
                 onKeyDown={handleKeyDown}

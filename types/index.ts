@@ -11,9 +11,29 @@ export interface RelatedStudy {
   date: string | null
 }
 
+/** Section 1.3 of the intake & prioritization process: three ownership tiers, not a binary. */
+export type OwnershipTier = 'self_serve' | 'uxr_sparring' | 'uxr_led'
+
+export type ScoreValue = 1 | 2 | 3
+
+export interface ScoreDimension {
+  score: ScoreValue
+  /** Short, traceable rationale for this specific score — referencing the actual answers, not a template. */
+  rationale: string
+}
+
+export interface QualityFlag {
+  /** Which field/dimension this concerns, e.g. "Decision Impact", "Confidence Gap", "Research Question". */
+  field: string
+  /** e.g. "vague — no concrete decision named despite follow-up". */
+  concern: string
+}
+
 export interface AIAnalysis {
-  routing: 'self_serve' | 'uxr_review'
-  routingReason: string
+  /** Self-Serve (designer-led, with UXR gates for method + quality) / UXR-Sparring / UXR-Led. */
+  ownership: OwnershipTier
+  /** One sentence justifying the ownership tier, referencing the four factors: method complexity, stakes, access, experience. */
+  ownershipRationale: string
   questionQuality: 'good' | 'needs_refinement'
   questionFeedback: string
   suggestedHypothesis: string | null
@@ -30,6 +50,17 @@ export interface AIAnalysis {
   methodReasoning: string
   /** What other methods were considered and why they were ruled out — for transparency. */
   methodAlternativesConsidered?: string
+  /** 1 = nice-to-know, 3 = a direct, business-critical decision depends on it. */
+  decisionImpact: ScoreDimension
+  /** 1 = no time pressure, 3 = external deadline, expensive if delayed. */
+  urgency: ScoreDimension
+  /** 1 = much already known/redundant, 3 = completely unclear. */
+  confidenceGap: ScoreDimension
+  /** Rough effort estimate as a capacity factor, not a priority signal. */
+  effort: 'S' | 'M' | 'L'
+  effortRationale: string
+  /** Marks where the AI's own derived answers are shaky/vague, so a clean-looking brief doesn't hide thin substance. */
+  qualityFlags: QualityFlag[]
 }
 
 export interface ChoiceOption {
@@ -48,6 +79,10 @@ export interface Question {
   coaching?: string | ((answers: Answers) => string | null) | null
   question: string
   placeholder?: string
+  /** When true, QuestionStep fetches a Claude-generated example tailored to q1_topic instead of the static placeholder (which remains the fallback while loading / on error). */
+  dynamicPlaceholder?: boolean
+  /** When true, QuestionStep fetches a real Claude recommendation (via /api/recommend-insight-type) and overlays it onto the matching option's "recommended"/"note", replacing any static heuristic note. */
+  dynamicRecommendation?: boolean
   type: QuestionType
   options?: ChoiceOption[]
   next?: string

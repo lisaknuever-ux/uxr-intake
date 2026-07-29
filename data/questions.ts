@@ -189,6 +189,7 @@ export const QUESTIONS: Question[] = [
     question: 'What type of insight do you primarily need?',
     type: 'choice',
     next: 'q5_priority',
+    dynamicRecommendation: true,
     getDynamicOptions: (answers: Answers): ChoiceOption[] => {
       const topic = (answers['q1_topic'] ?? '').toLowerCase()
       const decision = (answers['q1_decision'] ?? '').toLowerCase()
@@ -295,6 +296,7 @@ export const QUESTIONS: Question[] = [
     coaching: null,
     question: 'What specific behavior, motivation, or pain point are you trying to understand?',
     type: 'text',
+    dynamicPlaceholder: true,
     next: 'q5_priority',
   },
   {
@@ -304,6 +306,7 @@ export const QUESTIONS: Question[] = [
     coaching: null,
     question: 'What metric or threshold would change your product decision?',
     placeholder: 'e.g. "If less than 30% of users complete this step, we will redesign it."',
+    dynamicPlaceholder: true,
     type: 'text',
     next: 'q5_priority',
   },
@@ -322,12 +325,54 @@ export const QUESTIONS: Question[] = [
     question: 'How urgent is this research for your roadmap?',
     type: 'choice',
     hasDateField: true,
+    next: 'q5_gut_decision',
+    options: [
+      { label: '🔴 High — blocks a roadmap decision in the next 4 weeks', value: 'high', next: 'q5_gut_decision' },
+      { label: '🟡 Medium — needed for next quarter planning', value: 'medium', next: 'q5_gut_decision' },
+      { label: '🟢 Low — exploratory, no hard deadline', value: 'low', next: 'q5_gut_decision' },
+      { label: '💡 Already on the roadmap — needs validation before build', value: 'roadmap', next: 'q5_gut_decision' },
+    ],
+  },
+  // The next three questions ask for verifiable facts, not a self-rated importance —
+  // deliberately, so the requester can't inflate their own topic. The AI derives the
+  // Decision Impact / Urgency scores from these answers, not from asking "how important
+  // is this?" directly.
+  {
+    id: 'q5_gut_decision',
+    step: 6,
+    stepTitle: 'Priority & Impact',
+    coaching: 'This tells us what\'s actually at stake if research doesn\'t happen — not how important it feels.',
+    question: 'What would you decide if you had to go with your gut, without this research?',
+    placeholder: 'e.g. "We\'d probably keep the current filter list as-is and just add the two most-requested ones."',
+    type: 'text',
+    next: 'q5_reversibility',
+  },
+  {
+    id: 'q5_reversibility',
+    step: 6,
+    stepTitle: 'Priority & Impact',
+    coaching: 'A wrong reversible decision costs little to fix. A wrong irreversible one doesn\'t.',
+    question: 'Is this decision reversible, or does it commit you long-term?',
+    type: 'choice',
+    next: 'q5_parallel_work',
+    options: [
+      { label: 'Reversible — easy to change later', value: 'reversible', next: 'q5_parallel_work' },
+      { label: 'Long-term commitment (e.g. hardware, contracts, major re-design)', value: 'long_term', next: 'q5_parallel_work' },
+      { label: 'Not sure', value: 'unsure', next: 'q5_parallel_work' },
+    ],
+  },
+  {
+    id: 'q5_parallel_work',
+    step: 6,
+    stepTitle: 'Priority & Impact',
+    coaching: 'If a team is already building against this, the cost of waiting is concrete, not hypothetical.',
+    question: 'Is development or investment already running in parallel that depends on this research?',
+    type: 'choice',
     next: 'q5_objective',
     options: [
-      { label: '🔴 High — blocks a roadmap decision in the next 4 weeks', value: 'high', next: 'q5_objective' },
-      { label: '🟡 Medium — needed for next quarter planning', value: 'medium', next: 'q5_objective' },
-      { label: '🟢 Low — exploratory, no hard deadline', value: 'low', next: 'q5_objective' },
-      { label: '💡 Already on the roadmap — needs validation before build', value: 'roadmap', next: 'q5_objective' },
+      { label: 'Yes — it\'s currently blocking that work', value: 'yes_blocking', next: 'q5_objective' },
+      { label: 'Yes — running in parallel, but not blocking', value: 'yes_parallel', next: 'q5_objective' },
+      { label: 'No', value: 'no', next: 'q5_objective' },
     ],
   },
   {
@@ -367,16 +412,6 @@ export const QUESTIONS: Question[] = [
         : 'Almost done. Who needs to act on the findings? Knowing stakeholders helps the UXR team frame insights effectively.'
     },
     question: 'Who are the key stakeholders for this research? Who needs to act on the findings?',
-    type: 'text',
-    next: 'q6_requester',
-  },
-  {
-    id: 'q6_requester',
-    step: 7,
-    stepTitle: 'Stakeholders',
-    coaching: 'Last step — so the UXR team knows who to follow up with.',
-    question: "What's your name and email?",
-    placeholder: 'e.g. "Lisa Knüver, lisa.knuever@egym.com"',
     type: 'text',
     next: 'DONE',
   },

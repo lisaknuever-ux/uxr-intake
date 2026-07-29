@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
 
     const page = await notion.pages.create({
       parent: { database_id: process.env.NOTION_DATABASE_ID },
-      properties: buildTicketProperties(answers) as never,
+      properties: buildTicketProperties(answers, analysis ?? null) as never,
       children: buildTicketChildren(answers, analysis ?? null) as never,
     })
 

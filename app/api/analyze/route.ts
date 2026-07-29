@@ -84,7 +84,7 @@ async function fetchPlansAndReports(): Promise<PlansAndReports> {
 }
 
 function buildPrompt(answers: Answers, existingResearch: string): string {
-  return `You are a UX Research lead reviewing an incoming research request. Analyze it and decide whether the requester can run this study themselves or whether UXR team involvement is needed.
+  return `You are a UX Research lead triaging an incoming research request, following the team's UXR Intake & Prioritization Process. Analyze it thoroughly — this drives real capacity and ownership decisions, not just a label.
 
 Research Request:
 - Requester role: ${answers.q0_role || '(not provided)'}
@@ -100,34 +100,40 @@ Research Request:
 - Insight type needed: ${answers.q4_type || '(not provided)'}
 - Qualitative focus: ${answers.q4_qual_detail || '(not provided)'}
 - Success metric: ${answers.q4_quant_detail || '(not provided)'}
-- Priority / urgency: ${answers.q5_priority || '(not provided)'}
+- Priority / urgency (requester's own framing): ${answers.q5_priority || '(not provided)'}
 - Insights needed by: ${answers.q5_priority_date || '(not set)'}
+- What they'd decide on gut instinct without this research: ${answers.q5_gut_decision || '(not provided)'}
+- Reversibility of the decision: ${answers.q5_reversibility || '(not provided)'}
+- Parallel work depending on this research: ${answers.q5_parallel_work || '(not provided)'}
 - Business objective: ${answers.q5_objective || '(not provided)'}
 - KPI / target detail: ${answers.q5_objective_detail || '(not provided)'}
 - Stakeholders: ${answers.q6_stakeholders || '(not provided)'}
 ${existingResearch}
 
-Route to "uxr_review" when:
-- The research question requires deep qualitative exploration (user motivations, complex mental models, strategic discovery)
-- The topic is novel with no meaningful prior research checked
-- The audience is specialized or hard to recruit (HR managers, gym operators, B2B users, healthcare professionals)
-- The decision is high-stakes, hard to reverse, or has broad product impact
-- Access to the target user group is "No" or "Unsure" — recruiting itself may need UXR's help
-- The hypothesis stage is "Exploratory" on a foundational/novel topic (first-time exploration is higher stakes)
-- Multiple competing hypotheses need to be untangled by an expert
-- The question is exploratory ("Why do users…") without a clear scope
-- The existing knowledge check was skipped entirely and the topic seems non-trivial
-
-Route to "self_serve" when:
-- The question is a clear, scoped UI/UX validation task (usability test, preference test, 5-second test, first-click, quick poll, card sort)
-- The research can be answered with Lyssna tools
-- The audience is standard end-users who are easy to recruit, and access is "Yes, easily" or "Yes, with some help"
-- The decision is reversible and low-stakes
-- Existing data already answers a meaningful part of the question
-- The scope is narrow and well-defined with a clear hypothesis, or the requester is "Testing a built solution"
-- Similar research already exists in our database and can be built upon
-
 If existing studies are listed above, identify which ones (if any) are topically related to this new request. List their exact titles in "relatedStudies". If none are related, return an empty array.
+
+---
+
+## Ownership recommendation (Self-Serve / UXR-Sparring / UXR-Led)
+
+This is NOT a binary. Weigh these four factors, the way an experienced UXR lead would triage an
+incoming request — not a checklist to satisfy mechanically:
+
+1. **Method complexity** — Simple unmoderated tests/surveys lean self-serve. Moderated interviews,
+   ethnography, complex B2B mappings are not self-serve.
+2. **Stakes (cost of a wrong decision)** — High stakes override a simple method → UXR-Led, even if
+   the method itself would otherwise be simple enough to self-serve.
+3. **Access to the target group** — If recruiting requires UXR panels or special contacts (e.g. HR,
+   partners), that alone rules out self-serve, regardless of method.
+4. **Stakeholder's research experience** — Unknown or a role/answers suggesting low experience should
+   default conservatively toward "UXR-Sparring" rather than assuming self-serve competence.
+
+Important: "Self-Serve" does NOT mean "without UXR" — the designer/PM still runs it themselves, but
+UXR is involved at two mandatory gates (method selection before fielding, quality check before results
+are used). "UXR-Sparring" means the UXR team actively coaches/scopes it with the requester. "UXR-Led"
+means UXR runs the study themselves. Pick exactly one of "self_serve" / "uxr_sparring" / "uxr_led" for
+"ownership", and give a ONE-sentence "ownershipRationale" that references the actual factors above for
+THIS request, not a generic template.
 
 ---
 
@@ -151,10 +157,51 @@ impressions only (5-second), or genuinely needing to understand motivations (int
 request is broad enough that a single method won't fully answer it, still pick the ONE best starting
 method and explain the tradeoff in "methodAlternativesConsidered".
 
+---
+
+## Lean scoring (three independent 1-3 scores — no formula, no weighting, no sum)
+
+Score each dimension from the VERIFIABLE FACTS above, not from how urgent/important the requester
+frames their own request (requesters systematically over-rate their own topics — that's exactly why
+these are derived from facts, not self-reported importance):
+
+- **decisionImpact** (1-3): 1 = nice-to-know, no real decision named. 2 = a real but narrow/reversible
+  decision. 3 = a direct, business-critical decision depends on it — weigh reach (how many
+  users/customers affected), reversibility, and whether a concrete decision was actually named (vs. a
+  vague "we want to understand X"). A stated "gut decision" that sounds low-stakes or easily reversed
+  points toward 1-2 even if the requester called it urgent.
+- **urgency** (1-3): 1 = no real time pressure. 2 = soft internal timeline. 3 = hard external deadline
+  or parallel work is genuinely blocked by this. Use the parallel-work and reversibility answers, not
+  just the requester's own priority label — a requester marking "High" with no external deadline and
+  no blocked parallel work is likely a 1-2, not a 3.
+- **confidenceGap** (1-3): 1 = existing data/sources already answer most of this (redundant if run
+  again). 2 = partially known. 3 = genuinely unclear, nothing solid to go on. Use what they said they
+  already checked and found — if they skipped checking existing sources entirely, that's itself a
+  signal the gap assessment is uncertain, say so in the rationale.
+
+Each score needs a short "rationale" (one sentence, referencing the specific facts given — not a
+template) so the team can sanity-check it in seconds during the weekly sync.
+
+## Effort (S / M / L) — a capacity factor, not a priority signal
+
+Derive from the recommended method, recruiting access, and rough scope:
+- **S**: unmoderated test/survey on an existing data basis or panel — a few days.
+- **M**: moderated interviews with existing recruiting access — roughly one to two weeks.
+- **L**: ethnography, complex B2B mapping, or recruiting via special/HR contacts — several weeks.
+Give one short "effortRationale" sentence.
+
+## Quality flags
+
+List anywhere the REQUEST ITSELF is thin, vague, or where you had to guess — not a general risk
+disclaimer, but specific spots (e.g. {"field": "Decision Impact", "concern": "no concrete decision
+named despite the gut-decision question"} or {"field": "Confidence Gap", "concern": "existing sources
+were never checked"}). Empty array if the request is genuinely solid throughout — don't invent flags
+just to have some.
+
 Respond ONLY with valid JSON — no markdown, no code fences, no explanation outside the JSON:
 {
-  "routing": "self_serve" or "uxr_review",
-  "routingReason": "One clear sentence explaining why",
+  "ownership": "self_serve" or "uxr_sparring" or "uxr_led",
+  "ownershipRationale": "One sentence referencing the actual factors for this request",
   "questionQuality": "good" or "needs_refinement",
   "questionFeedback": "Specific 1-2 sentence feedback on the research question formulation",
   "suggestedHypothesis": "A concrete testable hypothesis if none was articulated in the request, otherwise null",
@@ -162,8 +209,20 @@ Respond ONLY with valid JSON — no markdown, no code fences, no explanation out
   "relatedStudies": ["Exact title of related study 1", "Exact title of related study 2"],
   "recommendedMethod": "one of the exact method keys listed above, e.g. \\"interview\\"",
   "methodReasoning": "2-3 sentences of genuine analysis, referencing the SPECIFIC content of this request (not a generic template), explaining exactly why this method fits this decision/audience/hypothesis-stage — written the way an experienced UX researcher would justify a triage call",
-  "methodAlternativesConsidered": "1-2 sentences on what other method(s) you considered and why you ruled them out, or null if there wasn't a real second option"
+  "methodAlternativesConsidered": "1-2 sentences on what other method(s) you considered and why you ruled them out, or null if there wasn't a real second option",
+  "decisionImpact": { "score": 1, "rationale": "..." },
+  "urgency": { "score": 1, "rationale": "..." },
+  "confidenceGap": { "score": 1, "rationale": "..." },
+  "effort": "S" or "M" or "L",
+  "effortRationale": "One sentence",
+  "qualityFlags": [{ "field": "...", "concern": "..." }]
 }`
+}
+
+const OWNERSHIP_LABELS: Record<AIAnalysis['ownership'], string> = {
+  self_serve: 'Self-Serve (with UXR gates)',
+  uxr_sparring: 'UXR-Sparring',
+  uxr_led: 'UXR-Led',
 }
 
 function buildSlackBlocks(answers: Answers, analysis: AIAnalysis): object {
@@ -171,7 +230,7 @@ function buildSlackBlocks(answers: Answers, analysis: AIAnalysis): object {
     blocks: [
       {
         type: 'header',
-        text: { type: 'plain_text', text: '🔍 New UXR Review Request' },
+        text: { type: 'plain_text', text: `🔍 New UXR Intake — ${OWNERSHIP_LABELS[analysis.ownership]}` },
       },
       {
         type: 'section',
@@ -195,7 +254,7 @@ function buildSlackBlocks(answers: Answers, analysis: AIAnalysis): object {
           },
           {
             type: 'mrkdwn',
-            text: `*Priority*\n${answers.q5_priority || '—'}${answers.q5_priority_date ? ` · by ${answers.q5_priority_date}` : ''}`,
+            text: `*Scores*\nImpact ${analysis.decisionImpact.score} · Urgency ${analysis.urgency.score} · Gap ${analysis.confidenceGap.score} · Effort ${analysis.effort}`,
           },
         ],
       },
@@ -203,7 +262,7 @@ function buildSlackBlocks(answers: Answers, analysis: AIAnalysis): object {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `*Why UXR review is recommended*\n${analysis.routingReason}`,
+          text: `*Ownership rationale*\n${analysis.ownershipRationale}`,
         },
       },
       ...(answers.q5_objective
@@ -293,10 +352,13 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Analyze error:', error)
     const fallbackMethodKey = resolveMethodKey(answers ?? {}, null)
+    const degraded = 'Claude analysis was unavailable — this is a conservative degraded default, not a genuine assessment. Review manually before relying on it.'
     return NextResponse.json(
       {
-        routing: 'self_serve',
-        routingReason: 'Analysis unavailable — defaulting to self-serve path.',
+        // Defaults conservatively to UXR-Sparring rather than assuming self-serve competence,
+        // consistent with the "unknown experience → default conservative" rule.
+        ownership: 'uxr_sparring',
+        ownershipRationale: degraded,
         questionQuality: 'good',
         questionFeedback: '',
         suggestedHypothesis: null,
@@ -304,7 +366,13 @@ export async function POST(request: NextRequest) {
         relatedStudies: null,
         relatedStudiesDetailed: [],
         recommendedMethod: fallbackMethodKey,
-        methodReasoning: 'Claude analysis was unavailable, so this is a degraded, keyword-based default rather than a genuine recommendation — review before relying on it.',
+        methodReasoning: degraded,
+        decisionImpact: { score: 2, rationale: degraded },
+        urgency: { score: 2, rationale: degraded },
+        confidenceGap: { score: 2, rationale: degraded },
+        effort: 'M',
+        effortRationale: degraded,
+        qualityFlags: [{ field: 'Overall', concern: degraded }],
       } satisfies AIAnalysis,
       { status: 200 }
     )

@@ -17,6 +17,40 @@ interface Props {
 const NOTION_ROADMAP_URL =
   'https://www.notion.so/UXR-Roadmap-352d894dd22a81a4a524df11c0248d30'
 
+const OWNERSHIP_STYLE: Record<AIAnalysis['ownership'], {
+  emoji: string
+  bg: string
+  border: string
+  title: string
+  text: string
+  label: string
+}> = {
+  self_serve: {
+    emoji: '✅',
+    bg: 'bg-green-50',
+    border: 'border-green-200',
+    title: 'text-green-800',
+    text: 'text-green-700',
+    label: 'Self-Serve — you run it, with two UXR gates (method + quality check)',
+  },
+  uxr_sparring: {
+    emoji: '🤝',
+    bg: 'bg-amber-50',
+    border: 'border-amber-200',
+    title: 'text-amber-800',
+    text: 'text-amber-700',
+    label: 'UXR-Sparring recommended',
+  },
+  uxr_led: {
+    emoji: '🔍',
+    bg: 'bg-orange-50',
+    border: 'border-orange-200',
+    title: 'text-orange-800',
+    text: 'text-orange-700',
+    label: 'UXR-Led recommended',
+  },
+}
+
 const SECTION_LABELS: Record<string, string> = {
   requesterRole: '🧑 Requester role',
   researchQuestion: '📌 Research Question',
@@ -26,7 +60,6 @@ const SECTION_LABELS: Record<string, string> = {
   insightType: '🔍 Type of Insight',
   background: '💡 Background & Context',
   timeline: '⏱ Timeline & Stakeholders',
-  requestedBy: '✉️ Requested by',
 }
 
 export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: Props) {
@@ -68,38 +101,60 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
     <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50">
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-xl">
         <div className="p-8 pb-6">
-          {/* AI Routing Banner */}
-          {analysis && (
-            <div
-              className={`mb-6 rounded-xl px-4 py-3.5 border ${
-                analysis.routing === 'uxr_review'
-                  ? 'bg-orange-50 border-orange-200'
-                  : 'bg-green-50 border-green-200'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-base">{analysis.routing === 'uxr_review' ? '🔍' : '✅'}</span>
-                <p
-                  className={`text-sm font-semibold ${
-                    analysis.routing === 'uxr_review' ? 'text-orange-800' : 'text-green-800'
-                  }`}
-                >
-                  {analysis.routing === 'uxr_review'
-                    ? 'UXR Review Recommended'
-                    : 'You can run this study yourself'}
-                </p>
+          {/* Ownership recommendation banner */}
+          {analysis && (() => {
+            const style = OWNERSHIP_STYLE[analysis.ownership]
+            return (
+              <div className={`mb-4 rounded-xl px-4 py-3.5 border ${style.bg} ${style.border}`}>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-base">{style.emoji}</span>
+                  <p className={`text-sm font-semibold ${style.title}`}>{style.label}</p>
+                </div>
+                <p className={`text-xs leading-relaxed ${style.text}`}>{analysis.ownershipRationale}</p>
+                {analysis.ownership !== 'self_serve' && (
+                  <p className={`text-xs mt-1.5 font-medium ${style.text}`}>
+                    A Slack notification will be sent to the UXR team once you submit.
+                  </p>
+                )}
               </div>
-              <p
-                className={`text-xs leading-relaxed ${
-                  analysis.routing === 'uxr_review' ? 'text-orange-700' : 'text-green-700'
-                }`}
-              >
-                {analysis.routingReason}
+            )
+          })()}
+
+          {/* Scores + effort */}
+          {analysis && (
+            <div className="mb-6 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                📊 Scoring (no formula — read independently)
               </p>
-              {analysis.routing === 'uxr_review' && (
-                <p className="text-xs text-orange-600 mt-1.5 font-medium">
-                  A Slack notification has been sent to the UXR team.
-                </p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-700">Decision Impact: {analysis.decisionImpact.score}/3</span>
+                  <p className="text-slate-500">{analysis.decisionImpact.rationale}</p>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-700">Urgency: {analysis.urgency.score}/3</span>
+                  <p className="text-slate-500">{analysis.urgency.rationale}</p>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-700">Confidence Gap: {analysis.confidenceGap.score}/3</span>
+                  <p className="text-slate-500">{analysis.confidenceGap.rationale}</p>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-700">Effort: {analysis.effort}</span>
+                  <p className="text-slate-500">{analysis.effortRationale}</p>
+                </div>
+              </div>
+              {analysis.qualityFlags && analysis.qualityFlags.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-slate-200">
+                  <p className="text-xs font-semibold text-red-500 uppercase tracking-wide mb-1.5">🚩 Quality flags</p>
+                  <ul className="space-y-1">
+                    {analysis.qualityFlags.map((f, i) => (
+                      <li key={i} className="text-xs text-red-700 leading-relaxed">
+                        <span className="font-semibold">{f.field}:</span> {f.concern}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           )}
@@ -265,8 +320,8 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
           </p>
         </div>
 
-        {analysis?.routing === 'uxr_review' ? (
-          /* UXR Handoff block */
+        {analysis?.ownership === 'uxr_led' ? (
+          /* UXR-Led handoff block — UXR runs this one, no DIY plan */
           <div className="mx-8 mb-8 bg-orange-50 border border-orange-200 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2">
               <span className="text-lg">📋</span>
@@ -275,9 +330,8 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
             <ol className="space-y-3">
               {[
                 'The UXR team has been notified via Slack.',
-                'Copy the brief above and open the UXR Roadmap in Notion.',
-                'Create a new ticket, paste the brief, and set the status to "Intake received".',
-                'A UXR researcher will review your request and follow up within 2 business days.',
+                'Your draft ticket has already been created in the UXR Roadmap (Phase: Intake).',
+                'A UXR researcher will review your request, confirm priority and ownership in the weekly sync, and follow up with a start date.',
               ].map((step, i) => (
                 <li key={i} className="flex gap-2.5 text-sm text-orange-800">
                   <span className="shrink-0 w-5 h-5 bg-orange-200 text-orange-700 rounded-full flex items-center justify-center text-xs font-bold mt-0.5">
@@ -290,7 +344,7 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
             {analysis.missingContext.length > 0 && (
               <div className="bg-white border border-orange-100 rounded-xl px-4 py-3">
                 <p className="text-xs font-semibold text-orange-700 uppercase tracking-wide mb-2">
-                  💡 Add to your Notion ticket for a faster review
+                  💡 Would help the reviewing researcher
                 </p>
                 <ul className="space-y-1">
                   {analysis.missingContext.map((item, i) => (
@@ -301,12 +355,23 @@ export default function BriefScreen({ answers, onBack, analysis, onSubmitted }: 
             )}
           </div>
         ) : (
-          /* DIY Action Plan */
+          /* Self-Serve or UXR-Sparring: show the DIY plan as a starting point either way */
           <div className="mx-8 mb-8 bg-indigo-50 border border-indigo-100 rounded-2xl p-6 space-y-5">
+            {analysis?.ownership === 'uxr_sparring' && (
+              <div className="bg-amber-100 border border-amber-200 rounded-xl px-4 py-3 -mt-1">
+                <p className="text-xs font-semibold text-amber-800 mb-1">🤝 Bring this to UXR-Sparring first</p>
+                <p className="text-xs text-amber-700 leading-relaxed">
+                  The plan below is a starting draft, not a green light — sparring with UXR before you scope
+                  recruiting or write the final guide will save rework.
+                </p>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-lg">🛠️</span>
-                <h3 className="text-base font-bold text-indigo-900">Your DIY Action Plan</h3>
+                <h3 className="text-base font-bold text-indigo-900">
+                  {analysis?.ownership === 'uxr_sparring' ? 'Draft Action Plan' : 'Your DIY Action Plan'}
+                </h3>
               </div>
               <div className="flex items-center gap-2 text-xs">
                 <span className={`font-semibold px-2.5 py-1 rounded-lg ${EFFORT_COLORS[method.effort]}`}>
